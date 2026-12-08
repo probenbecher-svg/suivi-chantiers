@@ -16,7 +16,7 @@ export default defineConfig({
         description: 'Tableau de bord de suivi de chantiers : documents, encaissements, dépenses, rentabilité.',
         lang: 'fr',
         theme_color: '#000000',
-        background_color: '#ffffff',
+        background_color: '#6a6c56',
         display: 'standalone',
         start_url: '/',
         icons: [

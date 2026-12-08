@@ -8,8 +8,6 @@ import { ACTIVE_STATUSES } from '../lib/types'
 import ProjectCard from '../components/ProjectCard'
 import { Button, Card, Empty, Kpi, Monogram, PageHeader, SectionTitle, cx } from '../components/ui'
 
-const greeting = () => { const h = new Date().getHours(); return h < 5 ? 'Bonsoir' : h < 18 ? 'Bonjour' : 'Bonsoir' }
-
 export default function Dashboard() {
   const { db, loading } = useData()
   const today = todayIso()
@@ -52,7 +50,7 @@ export default function Dashboard() {
   const dateLabel = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
   return (
     <div>
-      <PageHeader eyebrow={dateLabel.charAt(0).toUpperCase() + dateLabel.slice(1)} title={greeting()}
+      <PageHeader eyebrow={dateLabel.charAt(0).toUpperCase() + dateLabel.slice(1)} title="Tableau de bord"
         sub={`${totals.count} chantier${totals.count > 1 ? 's' : ''} actif${totals.count > 1 ? 's' : ''}${alerts.length ? ` · ${alerts.length} point${alerts.length > 1 ? 's' : ''} à traiter` : ' · tout est à jour'}`}
         actions={<Link to="/import" className="hidden sm:block"><Button variant="secondary" size="sm"><FileStack size={16} /> Importer des devis</Button></Link>} />
 

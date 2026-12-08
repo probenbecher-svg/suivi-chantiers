@@ -11,8 +11,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.png', 'apple-touch-icon.png', 'logo.png'],
       manifest: {
-        name: 'Strukktura — Suivi de chantiers',
-        short_name: 'Chantiers',
+        name: 'Suivi de chantier — Strukktura',
+        short_name: 'Suivi',
         description: 'Tableau de bord de suivi de chantiers : documents, encaissements, dépenses, rentabilité.',
         lang: 'fr',
         theme_color: '#000000',

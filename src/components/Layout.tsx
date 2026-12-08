@@ -7,7 +7,7 @@ import { cx } from './ui'
 import QuickAdd from './QuickAdd'
 
 const NAV = [
-  { to: '/', label: 'Vue d’ensemble', short: 'Accueil', icon: LayoutDashboard, end: true },
+  { to: '/', label: 'Tableau de bord', short: 'Accueil', icon: LayoutDashboard, end: true },
   { to: '/chantiers', label: 'Chantiers', short: 'Chantiers', icon: FolderKanban },
   { to: '/import', label: 'Importer des devis', short: 'Import', icon: FileStack },
   { to: '/reglages', label: 'Réglages', short: 'Réglages', icon: Settings },

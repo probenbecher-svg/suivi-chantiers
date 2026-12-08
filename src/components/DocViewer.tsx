@@ -17,7 +17,7 @@ function LinkView({ url }: { url: string }) {
   const g = googleEmbed(url)
   return (
     <div className="space-y-3">
-      <iframe src={g.embedUrl} className="w-full h-[70dvh] rounded-xl border border-line bg-neutral-50" allow="autoplay" title="Aperçu" />
+      <iframe src={g.embedUrl} className="w-full h-[70dvh] rounded-xl border border-line bg-panel" allow="autoplay" title="Aperçu" />
       <a href={url} target="_blank" rel="noreferrer"><Button variant="secondary" className="w-full"><ExternalLink size={18} /> Ouvrir dans {g.label}</Button></a>
     </div>
   )
@@ -61,7 +61,7 @@ function SheetPreview({ url }: { url: string }) {
     <div>
       {sheets.length > 1 && (
         <div className="flex gap-1 overflow-x-auto mb-2">
-          {sheets.map((s, i) => <button key={s.name} onClick={() => setActive(i)} className={`px-3 h-8 rounded-lg text-sm whitespace-nowrap ${i === active ? 'bg-ink text-white' : 'bg-neutral-100'}`}>{s.name}</button>)}
+          {sheets.map((s, i) => <button key={s.name} onClick={() => setActive(i)} className={`px-3 h-8 rounded-lg text-sm whitespace-nowrap ${i === active ? 'bg-ink text-white' : 'bg-soft'}`}>{s.name}</button>)}
         </div>
       )}
       <div className="xlsx-preview overflow-auto max-h-[65dvh] rounded-xl border border-line text-sm [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-1 [&_td]:whitespace-nowrap [&_table]:border-collapse"

@@ -4,10 +4,11 @@ Tableau de bord de gestion de chantiers : documents (devis, planning, plans 2D/3
 encaissements par échéancier, dépenses (fournitures / sous-traitance) avec photo du justificatif, et rentabilité en temps réel.
 Application web installable sur téléphone (PWA).
 
-## Fonctionnalités (v0.1)
+## Fonctionnalités (v0.2)
 
 - **Tableau de bord** : CA HT engagé, coûts, marge brute, reste à encaisser, acomptes en retard, alertes marge (< 20 % par défaut), rentabilité par chantier.
-- **Import de devis Costructor (PDF)** : client, adresse, n° et date du devis, début des travaux, durée, total HT, TVA, TTC et **lots** repris automatiquement ; le PDF est rangé dans « Devis ».
+- **Import de devis Bobby et Costructor (PDF)**, le format est reconnu automatiquement : client, adresse, n° et date du devis, début des travaux, durée, total HT, TVA, TTC, **lots**, acompte à la commande et **signature** (Docusign, date de signature ou fichier « Devis_signé ») ; le PDF est rangé dans « Devis ».
+- **Import groupé** (`/import`) : plusieurs PDF d'un coup, une fiche de vérification par devis (nom, statut, dates, lots), échéancier calé sur l'acompte du devis avec cases « déjà encaissé » pour les chantiers en cours, détection des devis déjà importés.
 - **Échéancier d'acomptes** 50 / 20 / 20 / 10 par défaut (modifiable dans Réglages et par chantier), statuts À appeler → Appelé → Encaissé, détection des retards.
 - **Dépenses** HT/TTC avec taux de TVA, affectation à un lot du devis (budget lot vs dépensé), photo de facture prise depuis le téléphone (compressée automatiquement).
 - **Documents** : PDF, JPG, Excel (aperçu intégré), Google Docs / Sheets / Slides / Drive (aperçu par lien).
@@ -46,7 +47,7 @@ Il est confirmé automatiquement et la base refuse toute autre inscription : vou
 npm install
 cp .env.example .env.local   # facultatif : sinon mode démo
 npm run dev                  # http://localhost:5173
-npm test                     # calculs financiers, import Costructor, liens Google
+npm test                     # calculs financiers, import Costructor / Bobby, liens Google
 npm run build
 ```
 
@@ -55,7 +56,10 @@ Stack : React 19 + TypeScript + Vite, Tailwind CSS 4, Supabase (Postgres, Auth, 
 ### Structure
 ```
 src/lib/calc.ts         calculs : TTC, marge, encaissements, retards, agrégats
+src/lib/quote.ts        reconnaissance du format de devis
 src/lib/costructor.ts   lecture des devis PDF Costructor
+src/lib/bobby.ts        lecture des devis PDF Bobby (bobby.fr)
+src/lib/importPlan.ts   statut et échéancier proposés à l'import
 src/lib/google.ts       conversion des liens Google en aperçus
 src/data/backend.ts     accès données (Supabase ou démo locale)
 src/pages/              Tableau de bord, Chantiers, Fiche chantier, Réglages

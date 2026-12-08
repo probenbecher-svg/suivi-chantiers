@@ -1,49 +1,15 @@
 // Lecture d'un devis PDF généré par Costructor.
 import type { PdfLine } from './pdfLines'
 
-export interface ParsedQuote {
-  quoteNumber?: string
-  quoteDate?: string // ISO yyyy-mm-dd
-  startDate?: string
-  endDate?: string
-  durationLabel?: string
-  siteName?: string
-  siteAddress?: string
-  clientName?: string
-  clientAddress?: string
-  lots: { name: string; amountHT: number }[]
-  totalHT?: number
-  vatRate?: number
-  vatAmount?: number
-  totalTTC?: number
-  warnings: string[]
-}
-
-const AMOUNT = String.raw`(-?\d{1,3}(?:[\s  ]\d{3})*(?:,\d{2}))\s*€`
-
-export function parseAmount(s: string): number {
-  return Number(s.replace(/[\s  €]/g, '').replace(',', '.'))
-}
-
-export function frDateToIso(d: string): string {
-  const [dd, mm, yyyy] = d.split('/')
-  return `${yyyy}-${mm.padStart(2, '0')}-${dd.padStart(2, '0')}`
-}
-
-export function addDuration(iso: string, n: number, unit: string): string {
-  const d = new Date(iso + 'T12:00:00Z')
-  if (/^mois/i.test(unit)) d.setUTCMonth(d.getUTCMonth() + n)
-  else if (/^sem/i.test(unit)) d.setUTCDate(d.getUTCDate() + 7 * n)
-  else d.setUTCDate(d.getUTCDate() + n)
-  return d.toISOString().slice(0, 10)
-}
+import { AMOUNT, addDuration, checkLots, frDateToIso, parseAmount, type ParsedQuote } from './quoteCommon'
+export { addDuration, frDateToIso, parseAmount, type ParsedQuote } from './quoteCommon'
 
 const NOT_A_LOT = /^(total|tva|net à payer|net a payer|capital|sous-total|remise|acompte|montant)/i
 
 export function parseCostructor(lines: PdfLine[]): ParsedQuote {
   const all = lines.map((l) => l.text)
   const full = all.join('\n')
-  const q: ParsedQuote = { lots: [], warnings: [] }
+  const q: ParsedQuote = { source: 'costructor', lots: [], warnings: [] }
 
   const num = full.match(/n°\s*([A-Z]-?[\w-]+)/i)
   if (num) q.quoteNumber = num[1]
@@ -77,10 +43,7 @@ export function parseCostructor(lines: PdfLine[]): ParsedQuote {
     const m = t.match(lotRe)
     if (m && !NOT_A_LOT.test(m[1].trim())) q.lots.push({ name: m[1].trim(), amountHT: parseAmount(m[2]) })
   }
-  if (q.totalHT !== undefined && q.lots.length) {
-    const sum = Math.round(q.lots.reduce((s, l) => s + l.amountHT, 0) * 100) / 100
-    if (Math.abs(sum - q.totalHT) > 0.5) q.warnings.push(`La somme des lots (${sum.toFixed(2)} €) diffère du total HT (${q.totalHT.toFixed(2)} €) : remise globale ou ligne non reconnue.`)
-  }
+  checkLots(q)
 
   // Blocs CHANTIER / CLIENT (deux colonnes)
   const headerIdx = lines.findIndex((l) => l.items.some((i) => /^CHANTIER$/i.test(i.str.trim())) && l.items.some((i) => /^CLIENT$/i.test(i.str.trim())))

@@ -27,7 +27,7 @@ export function ProjectPicker({ value, onChange }: { value: string; onChange: (i
 
 function Segmented<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { id: T; label: string }[] }) {
   return (
-    <div className="grid gap-1 p-1 bg-neutral-100 rounded-xl" style={{ gridTemplateColumns: `repeat(${options.length}, 1fr)` }}>
+    <div className="grid gap-1 p-1 bg-soft rounded-xl" style={{ gridTemplateColumns: `repeat(${options.length}, 1fr)` }}>
       {options.map((o) => (
         <button type="button" key={o.id} onClick={() => onChange(o.id)}
           className={cx('h-9 rounded-lg text-sm font-medium transition', value === o.id ? 'bg-white shadow-sm' : 'text-muted')}>{o.label}</button>
@@ -139,7 +139,7 @@ export function StepPaidForm({ project, step, onDone }: { project: Project; step
   }
   return (
     <form onSubmit={submit} className="space-y-4">
-      <div className="rounded-xl bg-neutral-50 p-3 text-sm">
+      <div className="rounded-xl bg-panel p-3 text-sm">
         <div className="font-medium">{step.label} · {String(step.percent).replace('.', ',')} %</div>
         <div className="text-muted">Montant prévu : {money2(expected)} TTC</div>
       </div>

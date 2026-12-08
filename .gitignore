@@ -7,3 +7,4 @@ dev-dist
 *.zip
 apercu-*.png
 .vercel
+*.tsbuildinfo

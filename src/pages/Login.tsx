@@ -40,7 +40,7 @@ export default function Login() {
         {mode === 'loading' ? <p className="text-center text-muted text-sm">Chargement…</p> : (
           <div className="space-y-4">
             {mode === 'signup' && (
-              <div className="rounded-xl bg-neutral-50 p-3 text-sm">
+              <div className="rounded-xl bg-panel p-3 text-sm">
                 <b>Premier lancement</b> : créez votre compte. Ce sera le seul compte autorisé sur l’application.
               </div>
             )}

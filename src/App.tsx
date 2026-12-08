@@ -9,6 +9,7 @@ import Projects from './pages/Projects'
 import ProjectNew from './pages/ProjectNew'
 import ProjectDetail from './pages/ProjectDetail'
 import SettingsPage from './pages/Settings'
+import ImportQuotes from './pages/ImportQuotes'
 import Login from './pages/Login'
 
 export default function App() {
@@ -32,6 +33,7 @@ export default function App() {
           <Route path="/chantiers" element={<Projects />} />
           <Route path="/chantiers/nouveau" element={<ProjectNew />} />
           <Route path="/chantiers/:id" element={<ProjectDetail />} />
+          <Route path="/import" element={<ImportQuotes />} />
           <Route path="/reglages" element={<SettingsPage />} />
           <Route path="*" element={<Dashboard />} />
         </Routes>

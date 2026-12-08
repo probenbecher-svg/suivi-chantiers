@@ -94,3 +94,31 @@ export function portfolio(projects: Project[], steps: PaymentStep[], expenses: E
 
 /** Alerte marge : seulement si des coûts ont été saisis (sinon la marge vaut 100 %). */
 export const marginAlert = (f: Finance, threshold: number) => f.costHT > 0 && f.billedHT > 0 && f.marginPct < threshold
+
+export interface CollectionBucket { key: string; label: string; amount: number; count: number; late?: boolean }
+
+/**
+ * Encaissements attendus (TTC, acomptes non encaissés des chantiers actifs) : retards, puis les `months` prochains mois.
+ * Les échéances sans date sont comptées à part.
+ */
+export function upcomingCollections(projects: Project[], steps: PaymentStep[], today: string, months = 6) {
+  const active = new Map(projects.filter((p) => ACTIVE_STATUSES.includes(p.status)).map((p) => [p.id, p]))
+  const start = new Date(today.slice(0, 7) + '-01T12:00:00Z')
+  const buckets: CollectionBucket[] = [{ key: 'late', label: 'En retard', amount: 0, count: 0, late: true }]
+  for (let i = 0; i < months; i++) {
+    const d = new Date(start); d.setUTCMonth(d.getUTCMonth() + i)
+    const label = d.toLocaleDateString('fr-FR', { month: 'short', timeZone: 'UTC' }).replace('.', '')
+    buckets.push({ key: d.toISOString().slice(0, 7), label, amount: 0, count: 0 })
+  }
+  let undated = 0
+  let later = 0
+  for (const s of steps) {
+    const p = active.get(s.project_id)
+    if (!p || s.status === 'encaissee') continue
+    const amt = stepAmount(p, s)
+    if (!s.due_date) { undated += amt; continue }
+    const b = s.due_date < today ? buckets[0] : buckets.find((x) => x.key === s.due_date!.slice(0, 7))
+    if (b) { b.amount = round2(b.amount + amt); b.count++ } else later += amt
+  }
+  return { buckets, undated: round2(undated), later: round2(later) }
+}

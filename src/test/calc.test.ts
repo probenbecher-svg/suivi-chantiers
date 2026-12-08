@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { projectFinance, portfolio, marginAlert, stepAmount } from '../lib/calc'
+import { projectFinance, portfolio, marginAlert, stepAmount, upcomingCollections } from '../lib/calc'
 import { googleEmbed } from '../lib/google'
 import type { Expense, PaymentStep, Project } from '../lib/types'
 
@@ -45,5 +45,21 @@ describe('liens Google', () => {
     expect(googleEmbed('https://docs.google.com/spreadsheets/d/XYZ/edit#gid=0').kind).toBe('sheet')
     expect(googleEmbed('https://drive.google.com/drive/folders/FOLD123?usp=drive_link').embedUrl).toBe('https://drive.google.com/embeddedfolderview?id=FOLD123#grid')
     expect(googleEmbed('https://drive.google.com/file/d/F1/view').embedUrl).toBe('https://drive.google.com/file/d/F1/preview')
+  })
+})
+
+describe('encaissements à venir', () => {
+  it('répartit les acomptes non encaissés par mois, retards à part', () => {
+    const steps: PaymentStep[] = [
+      { ...{ id: 'a', project_id: 'p1', position: 0, label: 'a', percent: 50, due_date: '2026-11-20', status: 'appelee', paid_date: null, paid_amount: null, method: null } },
+      { ...{ id: 'b', project_id: 'p1', position: 1, label: 'b', percent: 20, due_date: '2026-12-20', status: 'a_appeler', paid_date: null, paid_amount: null, method: null } },
+      { ...{ id: 'c', project_id: 'p1', position: 2, label: 'c', percent: 20, due_date: '2026-12-01', status: 'encaissee', paid_date: null, paid_amount: null, method: null } },
+      { ...{ id: 'd', project_id: 'p1', position: 3, label: 'd', percent: 10, due_date: null, status: 'a_appeler', paid_date: null, paid_amount: null, method: null } },
+    ]
+    const r = upcomingCollections([p], steps, '2026-12-08', 3)
+    expect(r.buckets.map((b) => b.key)).toEqual(['late', '2026-12', '2027-01', '2027-02'])
+    expect(r.buckets[0].amount).toBe(17567)
+    expect(r.buckets[1].amount).toBe(7026.8)
+    expect(r.undated).toBe(3513.4)
   })
 })

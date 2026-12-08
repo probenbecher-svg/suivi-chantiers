@@ -10,7 +10,7 @@ import type { DocumentItem, Expense, PaymentStep, Project, ProjectStatus } from 
 import { DOC_CATEGORIES, EXPENSE_CATEGORIES, STATUSES } from '../lib/types'
 import { DocumentForm, ExpenseForm, ProjectFields, StepPaidForm, type ProjectDraft } from '../components/forms'
 import DocViewer, { FileView } from '../components/DocViewer'
-import { Button, Card, Empty, Field, Input, Kpi, MoneyInput, Progress, SectionTitle, Select, Sheet, StepBadge, cx } from '../components/ui'
+import { Button, Card, Empty, Field, Input, Kpi, Monogram, MoneyInput, Pill, Progress, SectionTitle, Segmented, Select, Sheet, StatusBadge, StepBadge, cx } from '../components/ui'
 
 type Tab = 'synthese' | 'encaissements' | 'depenses' | 'documents'
 const TABS: { id: Tab; label: string }[] = [
@@ -30,24 +30,30 @@ export default function ProjectDetail() {
 
   return (
     <div>
-      <Link to="/chantiers" className="inline-flex items-center gap-1 text-sm text-muted mb-3"><ArrowLeft size={16} /> Chantiers</Link>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-semibold tracking-tight">{project.name}</h1>
-          <p className="text-sm text-muted">{[project.client_name, project.address].filter(Boolean).join(' · ') || '—'}</p>
+      <Link to="/chantiers" className="inline-flex items-center gap-1 text-sm text-muted hover:text-ink mb-4 transition"><ArrowLeft size={16} /> Chantiers</Link>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex items-start gap-3.5 min-w-0">
+          <Monogram text={project.name} className="!w-12 !h-12 !rounded-2xl !text-sm" />
+          <div className="min-w-0">
+            <h1 className="text-[24px] sm:text-[28px] leading-tight font-semibold tracking-[-0.02em]">{project.name}</h1>
+            <p className="text-sm text-muted mt-0.5">{[project.client_name, project.address].filter(Boolean).join(' · ') || '—'}</p>
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <StatusBadge status={project.status} />
+              {project.quote_number && <Pill dot={false}>Devis {project.quote_number}</Pill>}
+              {(project.start_date || project.end_date) && <Pill dot={false}>{dateFr(project.start_date)} → {dateFr(project.end_date)}</Pill>}
+            </div>
+          </div>
         </div>
-        <Select value={project.status} onChange={(e) => update('projects', project.id, { status: e.target.value as ProjectStatus })} className="!w-auto !h-9 text-sm">
+        <Select value={project.status} onChange={(e) => update('projects', project.id, { status: e.target.value as ProjectStatus })} className="!w-auto !h-9 text-sm" aria-label="Statut">
           {STATUSES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
         </Select>
       </div>
 
-      <div className="mt-4 flex gap-1 p-1 bg-white border border-line rounded-xl overflow-x-auto sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-30">
-        {TABS.map((t) => (
-          <button key={t.id} onClick={() => setTab(t.id)} className={cx('flex-1 h-9 px-3 rounded-lg text-sm font-medium whitespace-nowrap transition', tab === t.id ? 'bg-ink text-white' : 'text-muted hover:text-ink')}>{t.label}</button>
-        ))}
+      <div className="mt-6 -mx-4 px-4 sm:mx-0 sm:px-0 py-2 sticky top-[calc(3.5rem+env(safe-area-inset-top))] lg:top-0 z-30 bg-soft/80 backdrop-blur-xl">
+        <Segmented value={tab} onChange={setTab} options={TABS} className="w-full sm:w-auto [&>button]:flex-1 sm:[&>button]:flex-none" />
       </div>
 
-      <div className="mt-5">
+      <div className="mt-4">
         {tab === 'synthese' && <Synthese project={project} />}
         {tab === 'encaissements' && <Encaissements project={project} />}
         {tab === 'depenses' && <Depenses project={project} />}
@@ -114,7 +120,7 @@ function Synthese({ project }: { project: Project }) {
           <SectionTitle>Budget par lot (devis vs dépensé)</SectionTitle>
           <Card className="overflow-hidden">
             <table className="w-full text-sm tabular">
-              <thead className="text-xs text-muted bg-neutral-50"><tr><th className="text-left font-medium px-4 py-2">Lot</th><th className="text-right font-medium px-2 py-2">Devis HT</th><th className="text-right font-medium px-4 py-2">Dépensé HT</th></tr></thead>
+              <thead className="text-xs text-muted bg-panel"><tr><th className="text-left font-medium px-4 py-2">Lot</th><th className="text-right font-medium px-2 py-2">Devis HT</th><th className="text-right font-medium px-4 py-2">Dépensé HT</th></tr></thead>
               <tbody className="divide-y divide-line">
                 {lots.map((l) => {
                   const spent = spentByLot(l.name)
@@ -297,7 +303,7 @@ function Depenses({ project }: { project: Project }) {
         <Card className="divide-y divide-line">
           {list.map((e) => (
             <div key={e.id} className="p-4 flex items-start gap-3">
-              <button onClick={() => e.receipt_path && setViewing(e)} className={cx('w-10 h-10 rounded-xl grid place-items-center shrink-0', e.receipt_path ? 'bg-ink text-white' : 'bg-neutral-100 text-muted')} aria-label="Justificatif" title={e.receipt_path ? 'Voir le justificatif' : 'Pas de justificatif'}>
+              <button onClick={() => e.receipt_path && setViewing(e)} className={cx('w-10 h-10 rounded-xl grid place-items-center shrink-0', e.receipt_path ? 'bg-ink text-white' : 'bg-soft text-muted')} aria-label="Justificatif" title={e.receipt_path ? 'Voir le justificatif' : 'Pas de justificatif'}>
                 <Receipt size={18} />
               </button>
               <div className="min-w-0 flex-1">
@@ -312,8 +318,8 @@ function Depenses({ project }: { project: Project }) {
                 <div className="font-semibold tabular">{money2(Number(e.amount_ht))}</div>
                 <div className="text-[11px] text-muted tabular">{money2(ttc(Number(e.amount_ht), Number(e.vat_rate)))} TTC</div>
                 <div className="flex justify-end gap-1 mt-1">
-                  <button onClick={() => setEditing(e)} className="p-1.5 rounded-lg hover:bg-neutral-100" aria-label="Modifier"><Pencil size={14} /></button>
-                  <button onClick={async () => { if (!confirm('Supprimer cette dépense ?')) return; if (e.receipt_path) backend.removeFile(e.receipt_path).catch(() => {}); await remove('expenses', e.id); toast('Dépense supprimée') }} className="p-1.5 rounded-lg hover:bg-neutral-100" aria-label="Supprimer"><Trash2 size={14} /></button>
+                  <button onClick={() => setEditing(e)} className="p-1.5 rounded-lg hover:bg-black/[.05]" aria-label="Modifier"><Pencil size={14} /></button>
+                  <button onClick={async () => { if (!confirm('Supprimer cette dépense ?')) return; if (e.receipt_path) backend.removeFile(e.receipt_path).catch(() => {}); await remove('expenses', e.id); toast('Dépense supprimée') }} className="p-1.5 rounded-lg hover:bg-black/[.05]" aria-label="Supprimer"><Trash2 size={14} /></button>
                 </div>
               </div>
             </div>
@@ -358,14 +364,14 @@ function Documents({ project }: { project: Project }) {
                 {g.items.map((d) => (
                   <div key={d.id} className="flex items-center gap-3 p-3">
                     <button onClick={() => setViewing(d)} className="flex items-center gap-3 min-w-0 flex-1 text-left">
-                      <div className="w-10 h-10 rounded-xl bg-neutral-100 grid place-items-center shrink-0"><DocIcon d={d} /></div>
+                      <div className="w-10 h-10 rounded-xl bg-soft grid place-items-center shrink-0"><DocIcon d={d} /></div>
                       <div className="min-w-0">
                         <div className="text-sm font-medium truncate">{d.name}</div>
                         <div className="text-xs text-muted">{d.kind === 'link' ? 'Lien Google' : fileSize(d.size)} · {dateFr(d.created_at?.slice(0, 10))}</div>
                       </div>
                     </button>
-                    {d.kind === 'link' && <a href={d.url!} target="_blank" rel="noreferrer" className="p-2 rounded-lg hover:bg-neutral-100" aria-label="Ouvrir"><ExternalLink size={16} /></a>}
-                    <button onClick={() => del(d)} className="p-2 rounded-lg hover:bg-neutral-100" aria-label="Supprimer"><Trash2 size={16} /></button>
+                    {d.kind === 'link' && <a href={d.url!} target="_blank" rel="noreferrer" className="p-2 rounded-lg hover:bg-black/[.05]" aria-label="Ouvrir"><ExternalLink size={16} /></a>}
+                    <button onClick={() => del(d)} className="p-2 rounded-lg hover:bg-black/[.05]" aria-label="Supprimer"><Trash2 size={16} /></button>
                   </div>
                 ))}
               </Card>
@@ -388,7 +394,7 @@ function DocIcon({ d }: { d: DocumentItem }) {
 function PhotoThumb({ doc, onOpen }: { doc: DocumentItem; onOpen: () => void }) {
   const { url } = useFileUrl(doc.kind === 'file' ? doc.storage_path : null)
   return (
-    <button onClick={onOpen} className="aspect-square rounded-xl overflow-hidden bg-neutral-100 relative">
+    <button onClick={onOpen} className="aspect-square rounded-xl overflow-hidden bg-soft relative">
       {url && isImage(doc.mime, doc.name) ? <img src={url} alt={doc.name} className="w-full h-full object-cover" loading="lazy" /> : <div className="grid place-items-center h-full text-muted"><DocIcon d={doc} /></div>}
       <span className="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/60 to-transparent text-white text-[10px] px-1.5 py-1 text-left">{dateFr(doc.created_at?.slice(0, 10))}</span>
     </button>

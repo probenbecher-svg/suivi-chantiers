@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Camera, ExternalLink, FileText, FileUp, Image as ImageIcon, Link2, Pencil, Plus, Receipt, Sheet as SheetIcon, Trash2, Wallet } from 'lucide-react'
+import { ArrowLeft, CalendarClock, Camera, ExternalLink, FileText, FileUp, Image as ImageIcon, Link2, Pencil, Plus, Receipt, Sheet as SheetIcon, Trash2, Wallet } from 'lucide-react'
 import { useData } from '../data/DataContext'
 import { backend } from '../data/backend'
 import { isStepLate, marginAlert, projectFinance, round2, stepAmount, ttc } from '../lib/calc'
 import { dateFr, fileSize, money, money2, pct, todayIso, uid } from '../lib/format'
 import { isImage, isSheet, useFileUrl } from '../lib/files'
+import { realignSteps, scheduleDates } from '../lib/schedule'
 import type { DocumentItem, Expense, PaymentStep, Project, ProjectStatus } from '../lib/types'
 import { DOC_CATEGORIES, EXPENSE_CATEGORIES, STATUSES } from '../lib/types'
 import { DocumentForm, ExpenseForm, ProjectFields, StepPaidForm, type ProjectDraft } from '../components/forms'
@@ -70,6 +71,10 @@ function Synthese({ project }: { project: Project }) {
   const [edit, setEdit] = useState(false)
   const [draft, setDraft] = useState<ProjectDraft>(project)
   const [progress, setProgress] = useState(project.progress)
+  const [realign, setRealign] = useState(true)
+  const projectSteps = db.payment_steps.filter((s) => s.project_id === project.id)
+  const datesChanged = draft.start_date !== project.start_date || draft.end_date !== project.end_date
+  const moves = datesChanged ? realignSteps(projectSteps, draft.start_date, draft.end_date) : []
   const f = projectFinance(project, db.payment_steps, db.expenses, todayIso())
   const threshold = db.settings.margin_threshold
   const lots = db.quote_lots.filter((l) => l.project_id === project.id).sort((a, b) => a.position - b.position)
@@ -140,7 +145,7 @@ function Synthese({ project }: { project: Project }) {
         </>
       )}
 
-      <SectionTitle action={<Button size="sm" variant="ghost" onClick={() => { setDraft(project); setEdit(true) }}><Pencil size={14} /> Modifier</Button>}>Informations</SectionTitle>
+      <SectionTitle action={<Button size="sm" variant="ghost" onClick={() => { setDraft(project); setRealign(true); setEdit(true) }}><Pencil size={14} /> Modifier</Button>}>Informations</SectionTitle>
       <Card className="p-4 grid sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
         <Info label="Client" value={project.client_name} />
         <Info label="Adresse" value={project.address} />
@@ -151,8 +156,24 @@ function Synthese({ project }: { project: Project }) {
       <div className="mt-6"><Button variant="danger" size="sm" onClick={del}><Trash2 size={14} /> Supprimer le chantier</Button></div>
 
       <Sheet open={edit} onClose={() => setEdit(false)} title="Modifier le chantier">
-        <form onSubmit={async (e) => { e.preventDefault(); const { id: _i, created_at: _c, updated_at: _u, ...patch } = draft as Project; await update('projects', project.id, patch); setEdit(false); toast('Chantier mis à jour') }}>
+        <form onSubmit={async (e) => {
+          e.preventDefault()
+          const { id: _i, created_at: _c, updated_at: _u, ...patch } = draft as Project
+          await update('projects', project.id, patch)
+          if (realign && moves.length) for (const m of moves) await update('payment_steps', m.id, { due_date: m.due_date })
+          setEdit(false)
+          toast(realign && moves.length ? `Chantier mis à jour · ${moves.length} échéance${moves.length > 1 ? 's' : ''} recalée${moves.length > 1 ? 's' : ''}` : 'Chantier mis à jour')
+        }}>
           <ProjectFields value={draft} onChange={setDraft} />
+          {datesChanged && moves.length > 0 && (
+            <label className="mt-4 flex items-start gap-3 rounded-xl bg-soft p-3 text-sm cursor-pointer">
+              <input type="checkbox" checked={realign} onChange={(e) => setRealign(e.target.checked)} className="w-4 h-4 mt-0.5 accent-black" />
+              <span>
+                <span className="font-medium">Recaler les appels de fonds sur les nouvelles dates</span>
+                <span className="block text-xs text-muted mt-0.5">{moves.length} échéance{moves.length > 1 ? 's' : ''} non encaissée{moves.length > 1 ? 's' : ''}, réparties du {dateFr(draft.start_date)} au {dateFr(draft.end_date)}. Les acomptes déjà encaissés ne bougent pas.</span>
+              </span>
+            </label>
+          )}
           <Button type="submit" className="w-full mt-5">Enregistrer</Button>
         </form>
       </Sheet>
@@ -171,10 +192,11 @@ function Encaissements({ project }: { project: Project }) {
   const today = todayIso()
   const steps = db.payment_steps.filter((s) => s.project_id === project.id).sort((a, b) => a.position - b.position)
   const f = projectFinance(project, db.payment_steps, db.expenses, today)
+  const moves = realignSteps(steps, project.start_date, project.end_date)
 
   async function applyDefault() {
     for (const [i, s] of db.settings.default_schedule.entries())
-      await insert('payment_steps', { id: uid(), project_id: project.id, position: i, label: s.label, percent: s.percent, due_date: i === 0 ? project.start_date : null, status: 'a_appeler', paid_date: null, paid_amount: null, method: null })
+      await insert('payment_steps', { id: uid(), project_id: project.id, position: i, label: s.label, percent: s.percent, due_date: scheduleDates(db.settings.default_schedule, project.start_date, project.end_date)[i], status: 'a_appeler', paid_date: null, paid_amount: null, method: null })
   }
 
   return (
@@ -186,6 +208,16 @@ function Encaissements({ project }: { project: Project }) {
       </div>
 
       <SectionTitle action={steps.length > 0 && <Button size="sm" variant="ghost" onClick={() => setEditing(true)}><Pencil size={14} /> Modifier l’échéancier</Button>}>Échéancier</SectionTitle>
+      {moves.length > 0 && (
+        <div className="mb-3 rounded-xl bg-white shadow-card p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-3">
+          <CalendarClock size={18} className="shrink-0 text-ink-2" />
+          <div className="text-sm flex-1">
+            <div className="font-medium">Les appels de fonds ne suivent pas les dates du chantier</div>
+            <div className="text-xs text-muted">Chantier du {dateFr(project.start_date)} au {dateFr(project.end_date)} · {moves.length} échéance{moves.length > 1 ? 's' : ''} non encaissée{moves.length > 1 ? 's' : ''} à recaler. Les acomptes encaissés ne bougent pas.</div>
+          </div>
+          <Button size="sm" onClick={async () => { for (const m of moves) await update('payment_steps', m.id, { due_date: m.due_date }); toast(`${moves.length} échéance${moves.length > 1 ? 's' : ''} recalée${moves.length > 1 ? 's' : ''}`) }}>Recaler les dates</Button>
+        </div>
+      )}
       {f.scheduledPercent !== 100 && steps.length > 0 && <div className="mb-3 text-sm rounded-xl bg-amber-50 text-warn p-3">Le total de l’échéancier fait {pct(f.scheduledPercent, 1)} au lieu de 100 %.</div>}
       {steps.length === 0 ? (
         <Card><Empty icon={<Wallet size={22} />} title="Pas d’échéancier" text={`Appliquer l’échéancier par défaut : ${db.settings.default_schedule.map((s) => s.percent + ' %').join(' / ')}.`}

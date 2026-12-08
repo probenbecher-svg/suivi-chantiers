@@ -56,3 +56,17 @@ describe('liste de fournitures', () => {
     expect(supplierFromLink('https://www.boulanger.com/ref/1')).toBe('Boulanger')
   })
 })
+
+describe('liens Google Sheets acceptés', () => {
+  const ID = '1LhzkYjIrxyGFQUzPmPIZ2AThTsAkIB8H_j7-tbF1TQg'
+  it.each([
+    [`https://docs.google.com/spreadsheets/d/${ID}/edit?usp=sharing`, { id: ID, gid: null }],
+    [`https://docs.google.com/spreadsheets/d/${ID}/edit?usp=drivesdk&ouid=103013781452782332743`, { id: ID, gid: null }],
+    [`https://docs.google.com/spreadsheets/u/0/d/${ID}/edit#gid=42`, { id: ID, gid: '42' }],
+    [`https://drive.google.com/open?id=${ID}`, { id: ID, gid: null }],
+    [`https://drive.google.com/file/d/${ID}/view`, { id: ID, gid: null }],
+    [`  https://docs.google.com/spreadsheets/d/${ID}  `, { id: ID, gid: null }],
+    ['https://docs.google.com/spreadsheets/d/e/2PACX-1vQabcdefghijklmnopqrstuvwxyz/pubhtml', { id: '2PACX-1vQabcdefghijklmnopqrstuvwxyz', gid: null, published: true }],
+  ])('%s', (url, expected) => expect(parseSheetUrl(url)).toEqual(expected))
+  it('refuse un lien qui n’est pas Google', () => expect(parseSheetUrl('https://www.leroymerlin.fr/x')).toBeNull())
+})

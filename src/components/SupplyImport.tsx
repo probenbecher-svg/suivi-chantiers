@@ -8,10 +8,13 @@ import { VAT_RATES } from '../lib/types'
 import { Button, Field, Input, Pill, Segmented, Select, cx } from './ui'
 
 /** Source enregistrée sur les dépenses importées, pour pouvoir remplacer la liste plus tard. */
-export const sheetSource = (url: string) => { const r = parseSheetUrl(url); return r ? `sheet:${r.id}${r.gid ? ':' + r.gid : ''}` : null }
+export const sheetSource = (url: string) => { const r = parseSheetUrl(url); return r && !r.published ? `sheet:${r.id}${r.gid ? ':' + r.gid : ''}` : r ? `pub:${r.id}${r.gid ? ':' + r.gid : ''}` : null }
 export const sourceUrl = (source: string | null | undefined) => {
-  const m = source?.match(/^sheet:([\w-]+)(?::(\d+))?$/)
-  return m ? `https://docs.google.com/spreadsheets/d/${m[1]}/edit${m[2] ? `#gid=${m[2]}` : ''}` : null
+  const m = source?.match(/^(sheet|pub):([\w-]+)(?::(\d+))?$/)
+  if (!m) return null
+  return m[1] === 'pub'
+    ? `https://docs.google.com/spreadsheets/d/e/${m[2]}/pubhtml${m[3] ? `?gid=${m[3]}` : ''}`
+    : `https://docs.google.com/spreadsheets/d/${m[2]}/edit${m[3] ? `#gid=${m[3]}` : ''}`
 }
 
 export default function SupplyImport({ project, initialUrl, onDone }: { project: Project; initialUrl?: string; onDone: () => void }) {
@@ -34,7 +37,9 @@ export default function SupplyImport({ project, initialUrl, onDone }: { project:
     setSelected(new Set(l.items.map((it, i) => (it.price !== null && it.price > 0 ? i : -1)).filter((i) => i >= 0)))
   }
   async function readLink(u = url) {
-    setBusy(true); setErr(null)
+    setErr(null)
+    if (!parseSheetUrl(u)) { setErr('Ce lien n’est pas reconnu comme un Google Sheet. Dans le Google Sheet, touchez « Partager » puis « Copier le lien », et collez-le ici.'); return }
+    setBusy(true)
     try { load(parseSupplyRows(await fetchSheetRows(u)), sheetSource(u)!) }
     catch (e) { setErr((e as Error).message === 'PRIVATE' ? 'PRIVATE' : (e as Error).message) }
     finally { setBusy(false) }
@@ -87,8 +92,8 @@ export default function SupplyImport({ project, initialUrl, onDone }: { project:
         <div>
           <Field label="Lien du Google Sheet">
             <div className="flex gap-2">
-              <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://docs.google.com/spreadsheets/d/…" inputMode="url" />
-              <Button type="button" onClick={() => readLink()} disabled={busy || !parseSheetUrl(url)}>{busy ? <Loader2 size={16} className="animate-spin" /> : <Link2 size={16} />} Lire</Button>
+              <Input value={url} onChange={(e) => { setUrl(e.target.value); setErr(null) }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); readLink() } }} placeholder="https://docs.google.com/spreadsheets/d/…" inputMode="url" />
+              <Button type="button" onClick={() => readLink()} disabled={busy || !url.trim()}>{busy ? <Loader2 size={16} className="animate-spin" /> : <Link2 size={16} />} Lire</Button>
             </div>
           </Field>
           {err === 'PRIVATE' ? (

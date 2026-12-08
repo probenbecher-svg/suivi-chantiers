@@ -92,19 +92,28 @@ export function supplierFromLink(link: string | null): string | null {
   } catch { return null }
 }
 
-/** Identifiant d’un Google Sheet (et de l’onglet) à partir de son lien. */
-export function parseSheetUrl(url: string): { id: string; gid: string | null } | null {
-  const m = url.match(/docs\.google\.com\/spreadsheets\/d\/([\w-]{20,})/)
-  if (!m) return null
+/**
+ * Identifiant d’un Google Sheet (et de l’onglet) à partir de son lien, quelle que soit sa forme :
+ * docs.google.com/spreadsheets/d/ID, …/spreadsheets/u/0/d/ID, drive.google.com/open?id=ID,
+ * drive.google.com/file/d/ID, ou tableau publié …/spreadsheets/d/e/2PACX-… (published).
+ */
+export function parseSheetUrl(raw: string): { id: string; gid: string | null; published?: boolean } | null {
+  const url = raw.trim()
+  if (!/google\.com/i.test(url)) return null
   const gid = url.match(/[#?&]gid=(\d+)/)?.[1] ?? null
-  return { id: m[1], gid }
+  const pub = url.match(/\/spreadsheets\/d\/e\/([\w-]{20,})/)
+  if (pub) return { id: pub[1], gid, published: true }
+  const m = url.match(/\/(?:spreadsheets\/(?:u\/\d+\/)?d|file\/d|document\/d)\/([\w-]{20,})/) ?? url.match(/[?&]id=([\w-]{20,})/) ?? url.match(/\/d\/([\w-]{20,})/)
+  return m ? { id: m[1], gid } : null
 }
 
 /** Lit un Google Sheet partagé « tous les utilisateurs disposant du lien » (export CSV public). */
 export async function fetchSheetRows(url: string): Promise<string[][]> {
   const ref = parseSheetUrl(url)
-  if (!ref) throw new Error('Ce lien n’est pas un lien Google Sheets.')
-  const csvUrl = `https://docs.google.com/spreadsheets/d/${ref.id}/gviz/tq?tqx=out:csv${ref.gid ? `&gid=${ref.gid}` : ''}`
+  if (!ref) throw new Error('Lien non reconnu : copiez le lien du Google Sheet (bouton « Partager » → « Copier le lien »).')
+  const csvUrl = ref.published
+    ? `https://docs.google.com/spreadsheets/d/e/${ref.id}/pub?output=csv${ref.gid ? `&gid=${ref.gid}` : ''}`
+    : `https://docs.google.com/spreadsheets/d/${ref.id}/gviz/tq?tqx=out:csv${ref.gid ? `&gid=${ref.gid}` : ''}`
   let res: Response
   try { res = await fetch(csvUrl) } catch { throw new Error('PRIVATE') }
   const text = await res.text()

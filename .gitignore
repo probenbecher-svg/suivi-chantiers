@@ -6,3 +6,4 @@ dev-dist
 *.local
 *.zip
 apercu-*.png
+.vercel

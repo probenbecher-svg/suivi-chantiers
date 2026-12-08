@@ -1,4 +1,5 @@
 import { X } from 'lucide-react'
+import { createPortal } from 'react-dom'
 import { useEffect, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import type { ProjectStatus, StepStatus } from '../lib/types'
 import { statusLabel } from '../lib/types'
@@ -148,7 +149,9 @@ export function Sheet({ open, onClose, title, children, wide }: { open: boolean;
     return () => { document.removeEventListener('keydown', k); document.body.style.overflow = '' }
   }, [open, onClose])
   if (!open) return null
-  return (
+  // Rendue directement dans <body> : la fenêtre reste au-dessus de tout (barre d’onglets comprise),
+  // quel que soit le conteneur (animations, transformations) dans lequel elle est déclarée.
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
       <div className="absolute inset-0 bg-black/30 backdrop-blur-[2px] animate-[fade_.2s_ease-out]" onClick={onClose} />
       <div className={cx('relative w-full bg-white rounded-t-3xl sm:rounded-3xl max-h-[92dvh] overflow-y-auto safe-bottom shadow-2xl animate-rise', wide ? 'sm:max-w-5xl' : 'sm:max-w-lg')}>
@@ -160,7 +163,7 @@ export function Sheet({ open, onClose, title, children, wide }: { open: boolean;
         <div className="p-5">{children}</div>
       </div>
     </div>
-  )
+  , document.body)
 }
 
 export function Empty({ icon, title, text, action }: { icon?: ReactNode; title: string; text?: string; action?: ReactNode }) {

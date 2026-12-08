@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, CalendarClock, Camera, ExternalLink, FileText, FileUp, Image as ImageIcon, Link2, Pencil, Plus, Receipt, Sheet as SheetIcon, Trash2, Wallet } from 'lucide-react'
 import { useData } from '../data/DataContext'
@@ -25,6 +25,7 @@ export default function ProjectDetail() {
   const { id } = useParams()
   const { db, loading, update } = useData()
   const [tab, setTab] = useState<Tab>('synthese')
+  const [editRequest, setEditRequest] = useState(0)
   const project = db.projects.find((p) => p.id === id)
   if (loading) return <p className="text-muted">Chargement…</p>
   if (!project) return <Card><Empty title="Chantier introuvable" action={<Link to="/chantiers"><Button variant="secondary">Retour aux chantiers</Button></Link>} /></Card>
@@ -36,7 +37,9 @@ export default function ProjectDetail() {
         <div className="flex items-start gap-3.5 min-w-0">
           <Monogram text={project.name} className="!w-12 !h-12 !rounded-2xl !text-sm" />
           <div className="min-w-0">
-            <h1 className="text-[24px] sm:text-[28px] leading-tight font-semibold tracking-[-0.02em]">{project.name}</h1>
+            <h1 className="text-[24px] sm:text-[28px] leading-tight font-semibold tracking-[-0.02em]">
+              <button type="button" onClick={() => { setTab('synthese'); setEditRequest((n) => n + 1) }} className="text-left hover:underline decoration-black/20 underline-offset-4" title="Modifier le chantier">{project.name}</button>
+            </h1>
             <p className="text-sm text-muted mt-0.5">{[project.client_name, project.address].filter(Boolean).join(' · ') || '—'}</p>
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
               <StatusBadge status={project.status} />
@@ -45,9 +48,12 @@ export default function ProjectDetail() {
             </div>
           </div>
         </div>
-        <Select value={project.status} onChange={(e) => update('projects', project.id, { status: e.target.value as ProjectStatus })} className="!w-auto !h-9 text-sm" aria-label="Statut">
-          {STATUSES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-        </Select>
+        <div className="flex items-center gap-2">
+          <Button variant="secondary" size="sm" onClick={() => { setTab('synthese'); setEditRequest((n) => n + 1) }}><Pencil size={14} /> Modifier</Button>
+          <Select value={project.status} onChange={(e) => update('projects', project.id, { status: e.target.value as ProjectStatus })} className="!w-auto !h-9 text-sm" aria-label="Statut">
+            {STATUSES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+          </Select>
+        </div>
       </div>
 
       <div className="mt-6 -mx-4 px-4 sm:mx-0 sm:px-0 py-2 sticky top-[calc(3.5rem+env(safe-area-inset-top))] lg:top-0 z-30 bg-soft/80 backdrop-blur-xl">
@@ -55,7 +61,7 @@ export default function ProjectDetail() {
       </div>
 
       <div className="mt-4">
-        {tab === 'synthese' && <Synthese project={project} />}
+        {tab === 'synthese' && <Synthese project={project} editRequest={editRequest} />}
         {tab === 'encaissements' && <Encaissements project={project} />}
         {tab === 'depenses' && <Depenses project={project} />}
         {tab === 'documents' && <Documents project={project} />}
@@ -65,13 +71,19 @@ export default function ProjectDetail() {
 }
 
 // ============================================================ Synthèse
-function Synthese({ project }: { project: Project }) {
+function Synthese({ project, editRequest = 0 }: { project: Project; editRequest?: number }) {
   const { db, update, remove, toast } = useData()
   const nav = useNavigate()
   const [edit, setEdit] = useState(false)
   const [draft, setDraft] = useState<ProjectDraft>(project)
   const [progress, setProgress] = useState(project.progress)
   const [realign, setRealign] = useState(true)
+  // Ouverture demandée depuis l’en-tête (bouton « Modifier » ou clic sur le nom).
+  useEffect(() => {
+    if (!editRequest) return
+    setDraft(project); setRealign(true); setEdit(true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editRequest])
   const projectSteps = db.payment_steps.filter((s) => s.project_id === project.id)
   const datesChanged = draft.start_date !== project.start_date || draft.end_date !== project.end_date
   const moves = datesChanged ? realignSteps(projectSteps, draft.start_date, draft.end_date) : []

@@ -10,6 +10,7 @@ Application web installable sur téléphone (PWA).
 - **Import de devis Bobby et Costructor (PDF)**, le format est reconnu automatiquement : client, adresse, n° et date du devis, début des travaux, durée, total HT, TVA, TTC, **lots**, acompte à la commande et **signature** (Docusign, date de signature ou fichier « Devis_signé ») ; le PDF est rangé dans « Devis ».
 - **Import groupé** (`/import`) : plusieurs PDF d'un coup, une fiche de vérification par devis (nom, statut, dates, lots), échéancier calé sur l'acompte du devis avec cases « déjà encaissé » pour les chantiers en cours, détection des devis déjà importés.
 - **Échéancier d'acomptes** 50 / 20 / 20 / 10 par défaut (modifiable dans Réglages et par chantier), statuts À appeler → Appelé → Encaissé, détection des retards.
+- **Liste de fournitures (Google Sheet, Excel, CSV)** : depuis l'onglet Dépenses d'un chantier, lecture des colonnes Item / Prix (intertitres, « à chiffrer » et ligne TOTAL reconnus), contrôle du total, conversion TTC → HT, création d'une dépense « Fournitures » par article ; bouton « Actualiser » pour remplacer la liste par sa dernière version. Lecture par lien si le Google Sheet est partagé « tous les utilisateurs disposant du lien », sinon par export .xlsx.
 - **Dépenses** HT/TTC avec taux de TVA, affectation à un lot du devis (budget lot vs dépensé), photo de facture prise depuis le téléphone (compressée automatiquement).
 - **Documents** : PDF, JPG, Excel (aperçu intégré), Google Docs / Sheets / Slides / Drive (aperçu par lien).
 - **Bouton +** toujours accessible pour saisir une dépense, un encaissement, une photo ou un document en quelques secondes.
@@ -60,6 +61,7 @@ src/lib/quote.ts        reconnaissance du format de devis
 src/lib/costructor.ts   lecture des devis PDF Costructor
 src/lib/bobby.ts        lecture des devis PDF Bobby (bobby.fr)
 src/lib/importPlan.ts   statut et échéancier proposés à l'import
+src/lib/supplyList.ts   lecture des listes de fournitures (Google Sheet / Excel / CSV)
 src/lib/google.ts       conversion des liens Google en aperçus
 src/data/backend.ts     accès données (Supabase ou démo locale)
 src/pages/              Tableau de bord, Chantiers, Fiche chantier, Réglages

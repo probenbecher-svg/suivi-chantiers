@@ -63,6 +63,8 @@ export interface Expense {
   lot: string | null
   paid: boolean
   receipt_path: string | null
+  /** Liste de fournitures d’origine (« sheet:<id> » ou « file:<nom> »), pour la mise à jour. */
+  source?: string | null
   created_at?: string
 }
 

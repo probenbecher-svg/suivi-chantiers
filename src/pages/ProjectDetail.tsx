@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, CalendarClock, Camera, ExternalLink, FileText, FileUp, Image as ImageIcon, Link2, Pencil, Plus, Receipt, Sheet as SheetIcon, Trash2, Wallet } from 'lucide-react'
+import { ArrowLeft, CalendarClock, Camera, FileSpreadsheet, ExternalLink, FileText, FileUp, Image as ImageIcon, Link2, Pencil, Plus, Receipt, Sheet as SheetIcon, Trash2, Wallet } from 'lucide-react'
 import { useData } from '../data/DataContext'
 import { backend } from '../data/backend'
 import { isStepLate, marginAlert, projectFinance, round2, stepAmount, ttc } from '../lib/calc'
@@ -11,6 +11,7 @@ import type { DocumentItem, Expense, PaymentStep, Project, ProjectStatus } from 
 import { DOC_CATEGORIES, EXPENSE_CATEGORIES, STATUSES } from '../lib/types'
 import { DocumentForm, ExpenseForm, ProjectFields, StepPaidForm, type ProjectDraft } from '../components/forms'
 import DocViewer, { FileView } from '../components/DocViewer'
+import SupplyImport, { sourceUrl } from '../components/SupplyImport'
 import { Button, Card, Empty, Field, Input, Kpi, Monogram, MoneyInput, Pill, Progress, SectionTitle, Segmented, Select, Sheet, StatusBadge, StepBadge, cx } from '../components/ui'
 
 type Tab = 'synthese' | 'encaissements' | 'depenses' | 'documents'
@@ -323,10 +324,15 @@ function Depenses({ project }: { project: Project }) {
   const [editing, setEditing] = useState<Expense | null>(null)
   const [viewing, setViewing] = useState<Expense | null>(null)
   const [cat, setCat] = useState<'all' | Expense['category']>('all')
+  const [importing, setImporting] = useState<{ url?: string } | null>(null)
   const all = db.expenses.filter((e) => e.project_id === project.id).sort((a, b) => b.date.localeCompare(a.date))
   const list = all.filter((e) => cat === 'all' || e.category === cat)
   const f = projectFinance(project, db.payment_steps, db.expenses, todayIso())
   const unpaid = round2(all.filter((e) => !e.paid).reduce((s, e) => s + ttc(Number(e.amount_ht), Number(e.vat_rate)), 0))
+  const sources = [...new Set(all.map((e) => e.source).filter(Boolean) as string[])].map((source) => {
+    const rows = all.filter((e) => e.source === source)
+    return { source, count: rows.length, totalHT: round2(rows.reduce((s, e) => s + Number(e.amount_ht), 0)) }
+  })
 
   return (
     <div>
@@ -335,14 +341,34 @@ function Depenses({ project }: { project: Project }) {
         <Kpi label="Sous-traitance HT" value={money(f.subcontractHT)} />
         <Kpi label="Total HT" value={money(f.costHT)} sub={unpaid ? `${money(unpaid)} TTC à régler` : undefined} />
       </div>
-      <div className="flex items-center justify-between mt-6 mb-3 gap-2">
-        <div className="flex gap-1.5 overflow-x-auto">
+      <div className="flex flex-wrap-reverse items-center justify-between mt-6 mb-3 gap-2">
+        <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
           {[{ id: 'all', label: 'Tout' }, ...EXPENSE_CATEGORIES].map((c) => (
             <button key={c.id} onClick={() => setCat(c.id as typeof cat)} className={cx('h-8 px-3 rounded-full text-sm whitespace-nowrap border', cat === c.id ? 'bg-ink text-white border-ink' : 'bg-white border-line')}>{c.label}</button>
           ))}
         </div>
-        <Button size="sm" onClick={() => setAdding(true)}><Plus size={16} /> Dépense</Button>
+        <div className="flex gap-2 shrink-0">
+          <Button size="sm" variant="secondary" onClick={() => setImporting({})} aria-label="Importer une liste de fournitures"><FileSpreadsheet size={16} /> Liste de fournitures</Button>
+          <Button size="sm" onClick={() => setAdding(true)}><Plus size={16} /> Dépense</Button>
+        </div>
       </div>
+      {sources.length > 0 && (
+        <div className="mb-3 space-y-2">
+          {sources.map((s) => (
+            <div key={s.source} className="rounded-xl bg-white shadow-card p-3 flex items-center gap-3 text-sm">
+              <span className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 grid place-items-center shrink-0"><FileSpreadsheet size={16} /></span>
+              <div className="flex-1 min-w-0">
+                <div className="font-medium truncate">Liste de fournitures{s.source.startsWith('file:') ? ` · ${s.source.slice(5)}` : ''}</div>
+                <div className="text-xs text-muted tabular">{s.count} article{s.count > 1 ? 's' : ''} · {money(s.totalHT)} HT</div>
+              </div>
+              {sourceUrl(s.source) && <>
+                <a href={sourceUrl(s.source)!} target="_blank" rel="noreferrer" className="p-2 rounded-lg hover:bg-black/[.05]" aria-label="Ouvrir le Google Sheet"><ExternalLink size={16} /></a>
+                <Button size="sm" variant="secondary" onClick={() => setImporting({ url: sourceUrl(s.source)! })}>Actualiser</Button>
+              </>}
+            </div>
+          ))}
+        </div>
+      )}
       {list.length === 0 ? <Card><Empty icon={<Receipt size={22} />} title="Aucune dépense" text="Ajoutez vos achats et factures de sous-traitants, avec la photo du justificatif." action={<Button onClick={() => setAdding(true)}><Camera size={18} /> Ajouter une dépense</Button>} /></Card> : (
         <Card className="divide-y divide-line">
           {list.map((e) => (
@@ -351,11 +377,12 @@ function Depenses({ project }: { project: Project }) {
                 <Receipt size={18} />
               </button>
               <div className="min-w-0 flex-1">
-                <div className="font-medium truncate">{e.supplier || (e.category === 'sous_traitance' ? 'Sous-traitant' : 'Fournisseur')}</div>
-                <div className="text-xs text-muted truncate">{[dateFr(e.date), e.description, e.lot].filter(Boolean).join(' · ')}</div>
+                <div className="font-medium truncate">{e.source ? e.description : e.supplier || (e.category === 'sous_traitance' ? 'Sous-traitant' : 'Fournisseur')}</div>
+                <div className="text-xs text-muted truncate">{[dateFr(e.date), e.source ? e.supplier : e.description, e.lot].filter(Boolean).join(' · ')}</div>
                 <div className="flex gap-1.5 mt-1">
                   <span className="text-[11px] rounded-full border border-line px-2 py-px">{e.category === 'sous_traitance' ? 'Sous-traitance' : 'Fournitures'}</span>
                   {!e.paid && <span className="text-[11px] rounded-full bg-amber-50 text-warn px-2 py-px">À régler</span>}
+                  {e.source && <span className="text-[11px] rounded-full bg-emerald-50 text-emerald-800 px-2 py-px">Liste</span>}
                 </div>
               </div>
               <div className="text-right shrink-0">
@@ -371,6 +398,7 @@ function Depenses({ project }: { project: Project }) {
         </Card>
       )}
       <Sheet open={adding} onClose={() => setAdding(false)} title="Nouvelle dépense"><ExpenseForm projectId={project.id} onDone={() => setAdding(false)} /></Sheet>
+      <Sheet open={!!importing} onClose={() => setImporting(null)} title="Importer une liste de fournitures">{importing && <SupplyImport project={project} initialUrl={importing.url} onDone={() => setImporting(null)} />}</Sheet>
       <Sheet open={!!editing} onClose={() => setEditing(null)} title="Modifier la dépense">{editing && <ExpenseForm expense={editing} onDone={() => setEditing(null)} />}</Sheet>
       <Sheet open={!!viewing} onClose={() => setViewing(null)} title="Justificatif" wide>{viewing && <FileView doc={{ storage_path: viewing.receipt_path, mime: null, name: viewing.receipt_path?.split('/').pop() ?? 'justificatif' }} />}</Sheet>
     </div>

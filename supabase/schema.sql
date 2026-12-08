@@ -64,8 +64,10 @@ create table if not exists expenses (
   lot text,
   paid boolean not null default true,
   receipt_path text,
+  source text, -- liste d'origine (ex. « sheet:<id> ») pour les fournitures importées
   created_at timestamptz not null default now()
 );
+alter table expenses add column if not exists source text; -- base créée avant la v0.2
 
 -- ---------- Documents (fichiers + liens Google) ----------
 create table if not exists documents (

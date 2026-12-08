@@ -139,3 +139,26 @@ drop policy if exists "chantiers_owner_rw" on storage.objects;
 create policy "chantiers_owner_rw" on storage.objects for all
   using (bucket_id = 'chantiers' and (storage.foldername(name))[1] = auth.uid()::text)
   with check (bucket_id = 'chantiers' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- ---------- Compte unique ----------
+-- Le premier compte est créé depuis l'application (écran « Créer mon compte »),
+-- confirmé automatiquement ; toute inscription suivante est refusée.
+create or replace function public.single_user_guard() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if exists (select 1 from auth.users) then
+    raise exception 'Inscriptions fermées : un compte existe déjà.';
+  end if;
+  new.email_confirmed_at := coalesce(new.email_confirmed_at, now());
+  return new;
+end $$;
+drop trigger if exists single_user_guard on auth.users;
+create trigger single_user_guard before insert on auth.users
+  for each row execute function public.single_user_guard();
+
+-- Permet à l'écran de connexion de savoir s'il faut proposer la création du compte.
+create or replace function public.has_account() returns boolean
+language sql security definer set search_path = '' stable as $$
+  select exists (select 1 from auth.users)
+$$;
+grant execute on function public.has_account() to anon, authenticated;

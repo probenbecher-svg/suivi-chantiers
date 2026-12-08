@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Download, LogOut, Plus, Trash2 } from 'lucide-react'
+import { Download, KeyRound, LogOut, Plus, Trash2 } from 'lucide-react'
 import { useData } from '../data/DataContext'
 import { backend, supabase } from '../data/backend'
 import { pct, todayIso } from '../lib/format'
@@ -61,9 +61,29 @@ export default function SettingsPage() {
             : <p><b>Connecté à Supabase</b> : synchronisation en temps réel sur tous vos appareils.</p>}
         </div>
         <Button variant="secondary" size="sm" onClick={exportJson}><Download size={14} /> Exporter une sauvegarde (JSON)</Button>
+        {supabase && <ChangePassword />}
         {supabase && <div><Button variant="secondary" size="sm" onClick={() => supabase!.auth.signOut()}><LogOut size={14} /> Se déconnecter</Button></div>}
       </Card>
       <p className="text-center text-xs text-muted mt-8">Strukktura · Suivi de chantiers · v{__APP_VERSION__}</p>
     </div>
+  )
+}
+
+function ChangePassword() {
+  const { toast } = useData()
+  const [open, setOpen] = useState(false)
+  const [pwd, setPwd] = useState('')
+  if (!open) return <div><Button variant="secondary" size="sm" onClick={() => setOpen(true)}><KeyRound size={14} /> Changer le mot de passe</Button></div>
+  return (
+    <form className="flex gap-2" onSubmit={async (e) => {
+      e.preventDefault()
+      if (pwd.length < 8) return toast('8 caractères minimum')
+      const { error } = await supabase!.auth.updateUser({ password: pwd })
+      toast(error ? 'Erreur : ' + error.message : 'Mot de passe modifié')
+      if (!error) { setOpen(false); setPwd('') }
+    }}>
+      <Input type="password" autoComplete="new-password" placeholder="Nouveau mot de passe" value={pwd} onChange={(e) => setPwd(e.target.value)} className="flex-1" />
+      <Button type="submit" size="md">OK</Button>
+    </form>
   )
 }

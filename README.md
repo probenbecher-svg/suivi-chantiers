@@ -21,9 +21,10 @@ Sans configuration Supabase, l'application démarre en **mode démo** (données 
 ### 1. Supabase (base de données + fichiers)
 1. Créer un compte sur https://supabase.com puis **New project** (région : Paris / eu-west-3).
 2. **SQL Editor → New query** : coller le contenu de `supabase/schema.sql` et cliquer **Run**.
-3. **Authentication → Users → Add user** : créer votre compte (e-mail + mot de passe, cocher *Auto confirm*).
-4. **Authentication → Sign In / Providers** : désactiver *Allow new users to sign up* (vous seul pouvez vous connecter).
-5. **Project Settings → API** : noter *Project URL* et la clé *anon public*.
+3. **Project Settings → API Keys / Data API** : noter *Project URL* et la clé publique (*Publishable key* ou *anon public*). Ne jamais utiliser la clé *secret / service_role*.
+
+Le compte se crée ensuite **dans l'application**, au premier lancement (écran « Créer mon compte »).
+Il est confirmé automatiquement et la base refuse toute autre inscription : vous êtes le seul utilisateur.
 
 ### 2. Vercel (hébergement)
 1. Créer un compte sur https://vercel.com avec votre GitHub.

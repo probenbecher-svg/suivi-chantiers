@@ -114,6 +114,10 @@ begin
   end loop;
 end $$;
 
+-- ---------- Accès API (au cas où l'accès automatique n'est pas activé) ----------
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on projects, quote_lots, payment_steps, expenses, documents, settings to authenticated;
+
 -- ---------- Temps réel ----------
 do $$
 declare t text;

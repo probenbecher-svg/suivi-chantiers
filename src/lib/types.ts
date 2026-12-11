@@ -33,12 +33,19 @@ export interface Project {
 export interface QuoteLot { id: string; project_id: string; position: number; name: string; amount_ht: number }
 
 export type StepStatus = 'a_appeler' | 'appelee' | 'encaissee'
+/** acompte : part (en %) du devis initial · ts : facture de travaux supplémentaires (montant HT propre). */
+export type StepKind = 'acompte' | 'ts'
 export interface PaymentStep {
   id: string
   project_id: string
+  /** Absent sur les échéances créées avant l’ajout des TS : vaut « acompte ». */
+  kind?: StepKind
   position: number
   label: string
   percent: number
+  /** TS uniquement : montant HT et taux de TVA de la facture. */
+  amount_ht?: number | null
+  vat_rate?: number | null
   due_date: string | null
   status: StepStatus
   paid_date: string | null

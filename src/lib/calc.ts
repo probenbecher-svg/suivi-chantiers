@@ -4,8 +4,13 @@ import { ACTIVE_STATUSES } from './types'
 export const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
 export const ttc = (ht: number, rate: number) => round2(ht * (1 + rate / 100))
 
+export const isTS = (step: Pick<PaymentStep, 'kind'>) => step.kind === 'ts'
+
+/** Montant TTC attendu : % du devis initial pour un acompte, montant propre pour un TS. */
 export const stepAmount = (project: Project, step: PaymentStep) =>
-  round2(ttc(project.amount_ht, project.vat_rate) * step.percent / 100)
+  isTS(step)
+    ? ttc(Number(step.amount_ht) || 0, Number(step.vat_rate ?? project.vat_rate) || 0)
+    : round2(ttc(project.amount_ht, project.vat_rate) * step.percent / 100)
 
 export const stepReceived = (project: Project, step: PaymentStep) =>
   step.status === 'encaissee' ? (step.paid_amount ?? stepAmount(project, step)) : 0
@@ -14,8 +19,12 @@ export const isStepLate = (step: PaymentStep, today: string) =>
   step.status !== 'encaissee' && !!step.due_date && step.due_date < today
 
 export interface Finance {
+  /** Devis initial + travaux supplémentaires. */
   billedHT: number
   billedTTC: number
+  quoteHT: number
+  extrasHT: number
+  extrasTTC: number
   materialsHT: number
   subcontractHT: number
   costHT: number
@@ -34,8 +43,12 @@ export interface Finance {
 export function projectFinance(project: Project, steps: PaymentStep[], expenses: Expense[], today: string): Finance {
   const ps = steps.filter((s) => s.project_id === project.id)
   const ex = expenses.filter((e) => e.project_id === project.id)
-  const billedHT = Number(project.amount_ht) || 0
-  const billedTTC = ttc(billedHT, Number(project.vat_rate) || 0)
+  const quoteHT = Number(project.amount_ht) || 0
+  const ts = ps.filter(isTS)
+  const extrasHT = round2(ts.reduce((s, st) => s + (Number(st.amount_ht) || 0), 0))
+  const extrasTTC = round2(ts.reduce((s, st) => s + stepAmount(project, st), 0))
+  const billedHT = round2(quoteHT + extrasHT)
+  const billedTTC = round2(ttc(quoteHT, Number(project.vat_rate) || 0) + extrasTTC)
   const materialsHT = round2(ex.filter((e) => e.category === 'fournitures').reduce((s, e) => s + Number(e.amount_ht), 0))
   const subcontractHT = round2(ex.filter((e) => e.category === 'sous_traitance').reduce((s, e) => s + Number(e.amount_ht), 0))
   const costHT = round2(materialsHT + subcontractHT)
@@ -45,6 +58,9 @@ export function projectFinance(project: Project, steps: PaymentStep[], expenses:
   return {
     billedHT,
     billedTTC,
+    quoteHT,
+    extrasHT,
+    extrasTTC,
     materialsHT,
     subcontractHT,
     costHT,
@@ -56,7 +72,7 @@ export function projectFinance(project: Project, steps: PaymentStep[], expenses:
     calledTTC: round2(ps.filter((s) => s.status === 'appelee').reduce((s, st) => s + stepAmount(project, st), 0)),
     lateTTC: round2(lateSteps.reduce((s, st) => s + stepAmount(project, st), 0)),
     lateSteps,
-    scheduledPercent: round2(ps.reduce((s, st) => s + Number(st.percent), 0)),
+    scheduledPercent: round2(ps.filter((s) => !isTS(s)).reduce((s, st) => s + Number(st.percent), 0)),
     receivedPct: billedTTC > 0 ? (receivedTTC / billedTTC) * 100 : 0,
   }
 }
@@ -76,6 +92,9 @@ export function portfolio(projects: Project[], steps: PaymentStep[], expenses: E
     count: active.length,
     billedHT,
     billedTTC,
+    quoteHT: sum('quoteHT'),
+    extrasHT: sum('extrasHT'),
+    extrasTTC: sum('extrasTTC'),
     materialsHT: sum('materialsHT'),
     subcontractHT: sum('subcontractHT'),
     costHT,
@@ -98,7 +117,7 @@ export const marginAlert = (f: Finance, threshold: number) => f.costHT > 0 && f.
 export interface CollectionBucket { key: string; label: string; amount: number; count: number; late?: boolean }
 
 /**
- * Encaissements attendus (TTC, acomptes non encaissés des chantiers actifs) : retards, puis les `months` prochains mois.
+ * Encaissements attendus (TTC, acomptes et TS non encaissés des chantiers actifs) : retards, puis les `months` prochains mois.
  * Les échéances sans date sont comptées à part.
  */
 export function upcomingCollections(projects: Project[], steps: PaymentStep[], today: string, months = 6) {

@@ -20,4 +20,11 @@ describe('échéances', () => {
     expect(realignSteps(steps, '2026-09-07', '2026-11-07')).toEqual([])
     expect(realignSteps(steps, null, '2026-11-07')).toEqual([])
   })
+  it('ignore les factures de TS', () => {
+    const steps = [st('a', 0, 'a_appeler', null), { ...st('t', 1, 'a_appeler', '2026-10-01'), kind: 'ts' }, st('b', 2, 'a_appeler', null)]
+    expect(realignSteps(steps, '2026-09-07', '2026-11-07')).toEqual([
+      { id: 'a', due_date: '2026-09-07' },
+      { id: 'b', due_date: '2026-11-07' },
+    ])
+  })
 })

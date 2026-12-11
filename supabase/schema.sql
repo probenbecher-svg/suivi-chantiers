@@ -91,6 +91,14 @@ create table if not exists settings (
     '[{"label":"Acompte démarrage","percent":50},{"label":"Acompte intermédiaire 1","percent":20},{"label":"Acompte intermédiaire 2","percent":20},{"label":"Solde à réception","percent":10}]'
 );
 
+-- Factures de travaux supplémentaires (TS) : rangées avec les acomptes, montant HT propre.
+-- Idempotent : peut être ré-exécuté sur une base existante.
+alter table payment_steps add column if not exists kind text not null default 'acompte';
+alter table payment_steps add column if not exists amount_ht numeric(12,2);
+alter table payment_steps add column if not exists vat_rate numeric(5,2);
+alter table payment_steps drop constraint if exists payment_steps_kind_check;
+alter table payment_steps add constraint payment_steps_kind_check check (kind in ('acompte','ts'));
+
 create index if not exists idx_lots_project on quote_lots(project_id);
 create index if not exists idx_steps_project on payment_steps(project_id);
 create index if not exists idx_expenses_project on expenses(project_id);

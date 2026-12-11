@@ -137,7 +137,7 @@ export default function Dashboard() {
               <Link key={p.id} to={`/chantiers/${p.id}`} className="flex items-center gap-3 p-3.5 sm:px-4 hover:bg-panel transition">
                 <Monogram text={p.name} className="!w-8 !h-8 !rounded-lg !text-[11px] !from-neutral-200 !to-neutral-300 !text-ink" />
                 <div className="min-w-0 flex-1"><div className="text-sm font-medium truncate">{p.name}</div><div className="text-xs text-muted truncate">{p.status === 'prospect' ? 'Prospect' : 'Devis envoyé'} · {p.client_name || '—'}</div></div>
-                <div className="text-sm font-medium tabular">{money(p.amount_ht)} <span className="text-xs text-muted font-normal">HT</span></div>
+                <div className="text-right tabular"><div className="text-sm font-medium">{money(finances.get(p.id)?.billedHT ?? p.amount_ht)} <span className="text-xs text-muted font-normal">HT</span></div><div className="text-[11px] text-muted">{money(finances.get(p.id)?.billedTTC ?? 0)} TTC</div></div>
               </Link>
             ))}
           </Card>

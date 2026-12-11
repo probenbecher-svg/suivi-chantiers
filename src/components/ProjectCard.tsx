@@ -20,7 +20,7 @@ export default function ProjectCard({ project, f, threshold }: { project: Projec
         </div>
 
         <div className="mt-5 grid grid-cols-3 gap-2 tabular">
-          <Metric label="Facturé HT" value={money(f.billedHT)} />
+          <Metric label="Facturé HT" value={money(f.billedHT)} sub={`${money(f.billedTTC)} TTC${f.extrasHT ? ' · TS inclus' : ''}`} />
           <Metric label="Coûts HT" value={money(f.costHT)} />
           <Metric label="Marge" value={f.costHT > 0 ? pct(f.marginPct, 0) : '—'} className={cx(f.costHT > 0 && (lowMargin ? 'text-bad' : 'text-ok'))} />
         </div>
@@ -42,10 +42,11 @@ export default function ProjectCard({ project, f, threshold }: { project: Projec
   )
 }
 
-const Metric = ({ label, value, className }: { label: string; value: string; className?: string }) => (
+const Metric = ({ label, value, className, sub }: { label: string; value: string; className?: string; sub?: string }) => (
   <div className="rounded-xl bg-soft px-2.5 py-2 min-w-0">
     <div className="text-[11px] text-muted">{label}</div>
     <div className={cx('text-sm font-semibold truncate', className)}>{value}</div>
+    {sub && <div className="text-[10px] text-muted truncate">{sub}</div>}
   </div>
 )
 

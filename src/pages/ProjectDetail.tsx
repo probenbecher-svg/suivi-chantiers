@@ -95,6 +95,7 @@ function Synthese({ project, editRequest = 0, onShowDocs }: { project: Project; 
   const [edit, setEdit] = useState(false)
   const [draft, setDraft] = useState<ProjectDraft>(project)
   const [progress, setProgress] = useState(project.progress)
+  const [editProgress, setEditProgress] = useState(false)
   const [realign, setRealign] = useState(true)
   // Ouverture demandée depuis l’en-tête (bouton « Modifier » ou clic sur le nom).
   useEffect(() => {
@@ -128,7 +129,7 @@ function Synthese({ project, editRequest = 0, onShowDocs }: { project: Project; 
   return (
     <div>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Kpi label="Facturé HT" value={money(f.billedHT)} sub={f.extrasHT ? `Devis ${money(f.quoteHT)} + TS ${money(f.extrasHT)}` : `${money(f.billedTTC)} TTC · TVA ${String(project.vat_rate).replace('.', ',')} %`} />
+        <Kpi label={f.extrasHT ? 'Total HT (devis + TS)' : 'Facturé HT'} value={money(f.billedHT)} sub={<><span className="font-medium text-ink">{money(f.billedTTC)} TTC</span>{f.extrasHT ? <span className="block">Devis {money(f.quoteHT)} + TS {money(f.extrasHT)} HT</span> : ` · TVA ${String(project.vat_rate).replace('.', ',')} %`}</>} />
         <Kpi label="Coût réel HT" value={money(f.costHT)} sub={`Fourn. ${money(f.materialsHT)} · S-T ${money(f.subcontractHT)}`} />
         <Kpi label="Marge brute HT" value={money(f.marginHT)} sub={f.costHT ? `${pct(f.marginPct)}${low ? ` · sous le seuil de ${threshold} %` : ''}` : 'Aucune dépense saisie'} tone={f.costHT ? (low ? 'bad' : 'ok') : undefined} />
         <Kpi label="Encaissé TTC" value={money(f.receivedTTC)} sub={`Reste ${money(f.remainingTTC)}${f.lateTTC ? ` · ${money(f.lateTTC)} en retard` : ''}`} tone={f.lateTTC ? 'bad' : undefined} />
@@ -137,11 +138,14 @@ function Synthese({ project, editRequest = 0, onShowDocs }: { project: Project; 
       <DocsGlance project={project} onShowAll={onShowDocs} />
 
       <Card className="p-4 mt-3">
-        <div className="flex justify-between text-sm mb-2"><span className="font-medium">Avancement du chantier</span><span className="tabular">{progress} %</span></div>
-        <input type="range" min={0} max={100} step={5} value={progress} onChange={(e) => setProgress(Number(e.target.value))}
-          onPointerUp={() => progress !== project.progress && update('projects', project.id, { progress })}
-          onKeyUp={() => progress !== project.progress && update('projects', project.id, { progress })}
-          className="w-full accent-black" aria-label="Avancement" />
+        <div className="flex items-center justify-between gap-3 mb-2">
+          <span className="text-sm font-medium">Avancement du chantier</span>
+          <div className="flex items-center gap-2">
+            <span className="tabular font-semibold">{project.progress} %</span>
+            <Button size="sm" variant="secondary" onClick={() => { setProgress(project.progress); setEditProgress(true) }}><Pencil size={14} /> Modifier</Button>
+          </div>
+        </div>
+        <Progress value={project.progress} className="!h-2.5" />
         <div className="grid grid-cols-2 gap-4 mt-4 text-sm">
           <div>
             <div className="flex justify-between text-xs text-muted mb-1 tabular"><span>Coûts / facturé</span><span>{pct(f.costRatio, 0)}</span></div>
@@ -190,6 +194,30 @@ function Synthese({ project, editRequest = 0, onShowDocs }: { project: Project; 
         {project.notes && <div className="sm:col-span-2"><Info label="Notes" value={project.notes} /></div>}
       </Card>
       <div className="mt-6"><Button variant="danger" size="sm" onClick={del}><Trash2 size={14} /> Supprimer le chantier</Button></div>
+
+      <Sheet open={editProgress} onClose={() => setEditProgress(false)} title="Avancement du chantier">
+        <form onSubmit={async (e) => {
+          e.preventDefault()
+          const v = Math.max(0, Math.min(100, Math.round(progress)))
+          if (v !== project.progress) await update('projects', project.id, { progress: v })
+          setEditProgress(false)
+          toast(`Avancement : ${v} %`)
+        }} className="space-y-4">
+          <div className="text-center"><span className="text-4xl font-semibold tabular">{progress}</span><span className="text-xl text-muted"> %</span></div>
+          <input type="range" min={0} max={100} step={5} value={progress} onChange={(e) => setProgress(Number(e.target.value))} className="w-full accent-black" aria-label="Avancement" />
+          <div className="grid grid-cols-5 gap-2">
+            {[0, 25, 50, 75, 100].map((v) => (
+              <button type="button" key={v} onClick={() => setProgress(v)} className={cx('h-10 rounded-xl text-sm font-medium border tabular', progress === v ? 'bg-ink text-white border-ink' : 'bg-white border-line')}>{v} %</button>
+            ))}
+          </div>
+          <div className="flex items-center justify-center gap-3">
+            <Button type="button" variant="secondary" size="sm" onClick={() => setProgress((p) => Math.max(0, p - 5))}>− 5 %</Button>
+            <Button type="button" variant="secondary" size="sm" onClick={() => setProgress((p) => Math.min(100, p + 5))}>+ 5 %</Button>
+          </div>
+          {f.receivedPct + 10 < progress && <p className="text-xs text-warn text-center">Encaissé : {pct(f.receivedPct, 0)} seulement. Pensez à appeler l’acompte suivant.</p>}
+          <Button type="submit" className="w-full">Enregistrer {progress} %</Button>
+        </form>
+      </Sheet>
 
       <Sheet open={edit} onClose={() => setEdit(false)} title="Modifier le chantier">
         <form onSubmit={async (e) => {
@@ -458,6 +486,7 @@ function Depenses({ project }: { project: Project }) {
         <div className="space-y-3">
           <SubcontractTotals contracts={contracts} expenses={db.expenses} />
           {contracts.map((c) => <SubcontractCard key={c.id} contract={c} expenses={db.expenses} onEdit={() => setScEdit(c)} onPay={() => setPayFor(c.id)} onEditPayment={setEditing} onViewReceipt={setViewing} />)}
+          <button type="button" onClick={() => setScEdit('new')} className="w-full h-14 rounded-2xl border-2 border-dashed border-line text-sm font-medium text-ink-2 hover:border-ink hover:text-ink inline-flex items-center justify-center gap-2 transition"><Plus size={18} /> Ajouter un autre sous-traitant</button>
         </div>
       )}
       <Sheet open={!!scEdit} onClose={() => setScEdit(null)} title={scEdit === 'new' ? 'Nouveau sous-traitant' : 'Sous-traitant'}>
@@ -552,7 +581,7 @@ function SubcontractCard({ contract: c, expenses, onEdit, onPay, onEditPayment, 
           </div>
         </div>
         <Progress value={Math.min(100, s.paidPct)} tone={over ? 'bad' : 'ok'} className="mt-3" />
-        <div className="flex justify-between text-xs text-muted mt-1 tabular">
+        <div className="flex flex-wrap justify-between gap-x-3 text-xs text-muted mt-1 tabular [&>span]:whitespace-nowrap">
           <span>Payé {money2(s.paidHT)} HT · {pct(s.paidPct, 0)}</span>
           <span>Budget {money2(s.budgetHT)} HT{Number(c.vat_rate) === 0 ? ' · autoliquidation' : ''}</span>
         </div>

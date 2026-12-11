@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { projectFinance, portfolio, marginAlert, stepAmount, upcomingCollections } from '../lib/calc'
 import { googleEmbed } from '../lib/google'
+import { fromMode, toMode } from '../lib/amount'
 import type { Expense, PaymentStep, Project } from '../lib/types'
 
 const p: Project = { id: 'p1', name: 'Clichy', client_name: null, address: null, status: 'en_cours', quote_number: null, quote_date: null, start_date: null, end_date: null, amount_ht: 31940, vat_rate: 10, progress: 0, notes: null }
@@ -84,6 +85,27 @@ describe('travaux supplémentaires (TS)', () => {
     expect(f.remainingTTC).toBe(17567 + 550)
     expect(f.lateSteps.map((s) => s.id)).toEqual(['t2'])
     expect(f.lateTTC).toBe(550)
+  })
+})
+
+describe('saisie en %, HT ou TTC', () => {
+  // devis 31 940 € HT, TVA 10 % → 35 134 € TTC
+  it('convertit un acompte saisi en TTC en % sans perdre de centimes', () => {
+    const v = fromMode(10000, 'ttc', 10, 31940)
+    expect(v.ttc).toBe(10000)
+    expect(v.ht).toBe(9090.91)
+    expect(v.pct).toBe(28.462458)
+    expect(stepAmount(p, step('x', v.pct, 'a_appeler'))).toBe(10000)
+  })
+  it('convertit une saisie HT et en %', () => {
+    expect(fromMode(3194, 'ht', 10, 31940)).toEqual({ ht: 3194, ttc: 3513.4, pct: 10 })
+    expect(fromMode(20, 'pct', 10, 31940)).toEqual({ ht: 6388, ttc: 7026.8, pct: 20 })
+  })
+  it('affiche un montant HT dans chaque unité', () => {
+    expect(toMode(6388, 'pct', 10, 31940)).toBe(20)
+    expect(toMode(6388, 'ttc', 10, 31940)).toBe(7026.8)
+    expect(toMode(6388, 'ht', 10, 0)).toBe(6388)
+    expect(toMode(6388, 'pct', 10, 0)).toBe(0)
   })
 })
 

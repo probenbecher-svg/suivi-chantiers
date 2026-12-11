@@ -11,6 +11,7 @@ Application web installable sur téléphone (PWA).
 - **Import groupé** (`/import`) : plusieurs PDF d'un coup, une fiche de vérification par devis (nom, statut, dates, lots), échéancier calé sur l'acompte du devis avec cases « déjà encaissé » pour les chantiers en cours, détection des devis déjà importés.
 - **Échéancier d'acomptes** 50 / 20 / 20 / 10 par défaut (modifiable dans Réglages et par chantier), statuts À appeler → Appelé → Encaissé, détection des retards.
 - **Travaux supplémentaires (TS)** : factures TS ajoutées à un chantier existant (libellé, montant HT, TVA, échéance), suivies comme les acomptes (À appeler → Appelé → Encaissé) et ajoutées au facturé, à la marge et au reste à encaisser.
+- **Saisie en %, HT ou TTC** : échéancier, encaissement reçu et facture TS se saisissent au choix en pourcentage, hors taxe ou TTC (les deux autres valeurs s'affichent en dessous ; le mode choisi est retenu sur l'appareil).
 - **Dépenses** HT/TTC avec taux de TVA, affectation à un lot du devis (budget lot vs dépensé), photo de facture prise depuis le téléphone (compressée automatiquement).
 - **Documents** : PDF, JPG, Excel (aperçu intégré), Google Docs / Sheets / Slides / Drive (aperçu par lien).
 - **Bouton +** toujours accessible pour saisir une dépense, un encaissement, une photo ou un document en quelques secondes.
@@ -23,7 +24,7 @@ Sans configuration Supabase, l'application démarre en **mode démo** (données 
 ### 1. Supabase (base de données + fichiers)
 1. Créer un compte sur https://supabase.com puis **New project** (région : Paris / eu-west-3).
 2. **SQL Editor → New query** : coller le contenu de `supabase/schema.sql` et cliquer **Run**.
-   Base déjà en service : exécuter `supabase/migration_ts.sql` (colonnes des factures TS).
+   Base déjà en service : exécuter `supabase/migration_ts.sql` (colonnes des factures TS) puis `supabase/migration_pct.sql` (pourcentages précis).
 3. **Project Settings → API Keys / Data API** : noter *Project URL* et la clé publique (*Publishable key* ou *anon public*). Ne jamais utiliser la clé *secret / service_role*.
 
 Le compte se crée ensuite **dans l'application**, au premier lancement (écran « Créer mon compte »).

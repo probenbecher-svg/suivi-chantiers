@@ -41,7 +41,7 @@ create table if not exists payment_steps (
   project_id uuid not null references projects(id) on delete cascade,
   position int not null default 0,
   label text not null,
-  percent numeric(5,2) not null default 0,
+  percent numeric(9,6) not null default 0,
   due_date date,
   status text not null default 'a_appeler' check (status in ('a_appeler','appelee','encaissee')),
   paid_date date,
@@ -98,6 +98,8 @@ alter table payment_steps add column if not exists amount_ht numeric(12,2);
 alter table payment_steps add column if not exists vat_rate numeric(5,2);
 alter table payment_steps drop constraint if exists payment_steps_kind_check;
 alter table payment_steps add constraint payment_steps_kind_check check (kind in ('acompte','ts'));
+-- Pourcentages précis (acomptes saisis en € convertis en %).
+alter table payment_steps alter column percent type numeric(9,6);
 
 create index if not exists idx_lots_project on quote_lots(project_id);
 create index if not exists idx_steps_project on payment_steps(project_id);

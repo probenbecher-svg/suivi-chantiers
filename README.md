@@ -13,7 +13,7 @@ Application web installable sur téléphone (PWA).
 - **Travaux supplémentaires (TS)** : factures TS ajoutées à un chantier existant (libellé, montant HT, TVA, échéance), suivies comme les acomptes (À appeler → Appelé → Encaissé) et ajoutées au facturé, à la marge et au reste à encaisser.
 - **Saisie en %, HT ou TTC** : échéancier, encaissement reçu et facture TS se saisissent au choix en pourcentage, hors taxe ou TTC (les deux autres valeurs s'affichent en dessous ; le mode choisi est retenu sur l'appareil).
 - **Dépenses** HT/TTC avec taux de TVA, affectation à un lot du devis (budget lot vs dépensé), photo de facture prise depuis le téléphone (compressée automatiquement).
-- **Documents** : PDF, JPG, Excel (aperçu intégré), Google Docs / Sheets / Slides / Drive (aperçu par lien).
+- **Documents** visibles d'un coup d'œil : vignettes (1re page des PDF, photos) sur la Synthèse et dans l'onglet Documents, avec les factures des dépenses. Lecteur PDF intégré (toutes les pages, zoom), sans téléchargement ; Excel et Google Docs / Sheets / Slides / Drive en aperçu.
 - **Bouton +** toujours accessible pour saisir une dépense, un encaissement, une photo ou un document en quelques secondes.
 - **Temps réel** : toute saisie sur le téléphone apparaît immédiatement sur l'ordinateur (Supabase Realtime).
 

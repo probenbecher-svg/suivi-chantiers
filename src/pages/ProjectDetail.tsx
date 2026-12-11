@@ -1,27 +1,43 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, CalendarClock, FilePlus2, Camera, ExternalLink, FileText, FileUp, Image as ImageIcon, Link2, Pencil, Plus, Receipt, Sheet as SheetIcon, Trash2, Wallet } from 'lucide-react'
+import { ArrowLeft, CalendarClock, Camera, FilePlus2, FileUp, FolderOpen, LayoutGrid, Pencil, Plus, Receipt, Trash2, Wallet } from 'lucide-react'
 import { useData } from '../data/DataContext'
 import { backend } from '../data/backend'
 import { isStepLate, isTS, marginAlert, projectFinance, round2, stepAmount, ttc } from '../lib/calc'
-import { dateFr, fileSize, money, money2, pct, todayIso, uid } from '../lib/format'
-import { isImage, isSheet, useFileUrl } from '../lib/files'
+import { dateFr, money, money2, pct, todayIso, uid } from '../lib/format'
 import { realignSteps, scheduleDates } from '../lib/schedule'
 import type { DocumentItem, Expense, PaymentStep, Project, ProjectStatus } from '../lib/types'
 import { DOC_CATEGORIES, EXPENSE_CATEGORIES, STATUSES, VAT_RATES } from '../lib/types'
 import { DocumentForm, ExpenseForm, ProjectFields, StepPaidForm, type ProjectDraft } from '../components/forms'
-import DocViewer, { FileView } from '../components/DocViewer'
+import DocViewer from '../components/DocViewer'
+import DocTile from '../components/DocTile'
 import { AmountInput, ModeSwitch, useAmountMode } from '../components/AmountInput'
 import { roundPct } from '../lib/amount'
-import { Button, Card, Empty, Field, Input, Kpi, Monogram, Pill, Progress, SectionTitle, Segmented, Select, Sheet, StatusBadge, StepBadge, cx } from '../components/ui'
+import { Button, Card, Empty, Field, Input, Kpi, Monogram, Pill, Progress, SectionTitle, Select, Sheet, StatusBadge, StepBadge, cx } from '../components/ui'
 
 type Tab = 'synthese' | 'encaissements' | 'depenses' | 'documents'
-const TABS: { id: Tab; label: string }[] = [
-  { id: 'synthese', label: 'Synthèse' },
-  { id: 'encaissements', label: 'Encaissements' },
-  { id: 'depenses', label: 'Dépenses' },
-  { id: 'documents', label: 'Documents' },
+const TABS: { id: Tab; label: string; short?: string; icon: typeof Wallet }[] = [
+  { id: 'synthese', label: 'Synthèse', icon: LayoutGrid },
+  { id: 'encaissements', label: 'Encaissements', short: 'Paiements', icon: Wallet },
+  { id: 'depenses', label: 'Dépenses', icon: Receipt },
+  { id: 'documents', label: 'Documents', icon: FolderOpen },
 ]
+
+/** Les 4 onglets toujours visibles, même sur un petit téléphone. */
+function TabBar({ value, onChange, docCount }: { value: Tab; onChange: (t: Tab) => void; docCount: number }) {
+  return (
+    <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-black/[.045] w-full sm:max-w-2xl" role="tablist">
+      {TABS.map(({ id, label, short, icon: Icon }) => (
+        <button key={id} type="button" role="tab" aria-selected={value === id} onClick={() => onChange(id)}
+          className={cx('relative min-w-0 flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 h-12 sm:h-9 px-1 rounded-lg font-medium transition', value === id ? 'bg-white text-ink shadow-card' : 'text-muted hover:text-ink')}>
+          <Icon size={17} className="shrink-0" />
+          <span className="text-[11px] sm:text-sm leading-none max-w-full truncate"><span className="sm:hidden">{short ?? label}</span><span className="hidden sm:inline">{label}</span></span>
+          {id === 'documents' && docCount > 0 && <span className="absolute top-1 right-1 sm:static min-w-4 h-4 px-1 rounded-full bg-ink text-white text-[10px] leading-4 tabular">{docCount}</span>}
+        </button>
+      ))}
+    </div>
+  )
+}
 
 export default function ProjectDetail() {
   const { id } = useParams()
@@ -59,11 +75,11 @@ export default function ProjectDetail() {
       </div>
 
       <div className="mt-6 -mx-4 px-4 sm:mx-0 sm:px-0 py-2 sticky top-[calc(3.5rem+env(safe-area-inset-top))] lg:top-0 z-30 bg-soft/80 backdrop-blur-xl">
-        <Segmented value={tab} onChange={setTab} options={TABS} className="w-full sm:w-auto [&>button]:flex-1 sm:[&>button]:flex-none" />
+        <TabBar value={tab} onChange={setTab} docCount={db.documents.filter((d) => d.project_id === project.id).length + db.expenses.filter((e) => e.project_id === project.id && e.receipt_path).length} />
       </div>
 
       <div className="mt-4">
-        {tab === 'synthese' && <Synthese project={project} editRequest={editRequest} />}
+        {tab === 'synthese' && <Synthese project={project} editRequest={editRequest} onShowDocs={() => setTab('documents')} />}
         {tab === 'encaissements' && <Encaissements project={project} />}
         {tab === 'depenses' && <Depenses project={project} />}
         {tab === 'documents' && <Documents project={project} />}
@@ -73,7 +89,7 @@ export default function ProjectDetail() {
 }
 
 // ============================================================ Synthèse
-function Synthese({ project, editRequest = 0 }: { project: Project; editRequest?: number }) {
+function Synthese({ project, editRequest = 0, onShowDocs }: { project: Project; editRequest?: number; onShowDocs: () => void }) {
   const { db, update, remove, toast } = useData()
   const nav = useNavigate()
   const [edit, setEdit] = useState(false)
@@ -114,6 +130,8 @@ function Synthese({ project, editRequest = 0 }: { project: Project; editRequest?
         <Kpi label="Marge brute HT" value={money(f.marginHT)} sub={f.costHT ? `${pct(f.marginPct)}${low ? ` · sous le seuil de ${threshold} %` : ''}` : 'Aucune dépense saisie'} tone={f.costHT ? (low ? 'bad' : 'ok') : undefined} />
         <Kpi label="Encaissé TTC" value={money(f.receivedTTC)} sub={`Reste ${money(f.remainingTTC)}${f.lateTTC ? ` · ${money(f.lateTTC)} en retard` : ''}`} tone={f.lateTTC ? 'bad' : undefined} />
       </div>
+
+      <DocsGlance project={project} onShowAll={onShowDocs} />
 
       <Card className="p-4 mt-3">
         <div className="flex justify-between text-sm mb-2"><span className="font-medium">Avancement du chantier</span><span className="tabular">{progress} %</span></div>
@@ -461,75 +479,86 @@ function Depenses({ project }: { project: Project }) {
       )}
       <Sheet open={adding} onClose={() => setAdding(false)} title="Nouvelle dépense"><ExpenseForm projectId={project.id} onDone={() => setAdding(false)} /></Sheet>
       <Sheet open={!!editing} onClose={() => setEditing(null)} title="Modifier la dépense">{editing && <ExpenseForm expense={editing} onDone={() => setEditing(null)} />}</Sheet>
-      <Sheet open={!!viewing} onClose={() => setViewing(null)} title="Justificatif" wide>{viewing && <FileView doc={{ storage_path: viewing.receipt_path, mime: null, name: viewing.receipt_path?.split('/').pop() ?? 'justificatif' }} />}</Sheet>
+      <DocViewer doc={viewing && receiptDoc(viewing)} onClose={() => setViewing(null)} />
     </div>
   )
 }
 
 // ============================================================ Documents
+const fileName = (p: string | null) => (p?.split('/').pop() ?? 'justificatif').replace(/^\d+_/, '')
+
+/** Justificatif de dépense présenté comme un document (aperçu seulement). */
+function receiptDoc(e: Expense): DocumentItem {
+  const name = fileName(e.receipt_path)
+  return { id: 'r-' + e.id, project_id: e.project_id, category: 'autre', name: `${e.supplier || (e.category === 'sous_traitance' ? 'Sous-traitant' : 'Fournisseur')} · ${name}`, kind: 'file', storage_path: e.receipt_path, url: null, mime: /\.pdf$/i.test(name) ? 'application/pdf' : null, size: null, created_at: e.date }
+}
+
+const docOrder = (d: DocumentItem) => DOC_CATEGORIES.findIndex((c) => c.id === d.category)
+const catLabel = (d: DocumentItem) => DOC_CATEGORIES.find((c) => c.id === d.category)?.label ?? ''
+
+/** Synthèse : tous les documents du chantier en vignettes, devis en premier. */
+function DocsGlance({ project, onShowAll }: { project: Project; onShowAll: () => void }) {
+  const { db } = useData()
+  const [viewing, setViewing] = useState<DocumentItem | null>(null)
+  const [adding, setAdding] = useState(false)
+  const docs = db.documents.filter((d) => d.project_id === project.id)
+    .sort((a, b) => docOrder(a) - docOrder(b) || (b.created_at ?? '').localeCompare(a.created_at ?? ''))
+  const receipts = db.expenses.filter((e) => e.project_id === project.id && e.receipt_path).length
+  const shown = docs.slice(0, 8)
+  return (
+    <>
+      <SectionTitle action={<div className="flex items-center gap-3">
+        <button onClick={() => setAdding(true)} className="text-sm inline-flex items-center gap-1 text-muted hover:text-ink"><Plus size={14} /> Ajouter</button>
+        {(docs.length > shown.length || receipts > 0) && <button onClick={onShowAll} className="text-sm font-medium hover:underline">Tout voir ({docs.length + receipts})</button>}
+      </div>}>Documents</SectionTitle>
+      {docs.length === 0 ? (
+        <button onClick={() => setAdding(true)} className="w-full text-sm text-muted rounded-2xl border border-dashed border-line p-4 text-center hover:text-ink">Aucun document · ajouter le devis, les plans, le planning…</button>
+      ) : (
+        <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-8 gap-3">
+          {shown.map((d) => <DocTile key={d.id} doc={d} label={d.name.replace(/\.pdf$/i, '')} sub={catLabel(d)} onOpen={() => setViewing(d)} />)}
+        </div>
+      )}
+      <DocViewer doc={viewing} onClose={() => setViewing(null)} />
+      <Sheet open={adding} onClose={() => setAdding(false)} title="Ajouter un document">{adding && <DocumentForm projectId={project.id} defaultCategory={docs.some((d) => d.category === 'devis') ? 'autre' : 'devis'} onDone={() => setAdding(false)} />}</Sheet>
+    </>
+  )
+}
+
 function Documents({ project }: { project: Project }) {
   const { db, remove, toast } = useData()
   const [adding, setAdding] = useState<null | DocumentItem['category']>(null)
   const [viewing, setViewing] = useState<DocumentItem | null>(null)
-  const docs = db.documents.filter((d) => d.project_id === project.id)
-  const grouped = useMemo(() => DOC_CATEGORIES.map((c) => ({ ...c, items: docs.filter((d) => d.category === c.id) })), [docs])
+  const docs = useMemo(() => db.documents.filter((d) => d.project_id === project.id)
+    .sort((a, b) => docOrder(a) - docOrder(b) || (b.created_at ?? '').localeCompare(a.created_at ?? '')), [db.documents, project.id])
+  const receipts = db.expenses.filter((e) => e.project_id === project.id && e.receipt_path).sort((a, b) => b.date.localeCompare(a.date))
+  const isReceipt = (d: DocumentItem | null) => !!d?.id.startsWith('r-')
 
   async function del(d: DocumentItem) {
     if (!confirm(`Supprimer « ${d.name} » ?`)) return
     if (d.storage_path) backend.removeFile(d.storage_path).catch(() => {})
     await remove('documents', d.id)
+    setViewing(null)
     toast('Document supprimé')
   }
 
   return (
     <div>
-      <div className="flex justify-end mb-2"><Button size="sm" onClick={() => setAdding('autre')}><FileUp size={16} /> Ajouter</Button></div>
-      {grouped.map((g) => (
-        <div key={g.id}>
-          <SectionTitle action={<button onClick={() => setAdding(g.id)} className="text-sm inline-flex items-center gap-1 text-muted hover:text-ink"><Plus size={14} /> Ajouter</button>}>{g.label} <span className="font-normal">({g.items.length})</span></SectionTitle>
-          {g.items.length === 0 ? <div className="text-sm text-muted rounded-2xl border border-dashed border-line p-4 text-center">Aucun document</div>
-            : g.id === 'photo' ? (
-              <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
-                {g.items.map((d) => <PhotoThumb key={d.id} doc={d} onOpen={() => setViewing(d)} />)}
-              </div>
-            ) : (
-              <Card className="divide-y divide-line">
-                {g.items.map((d) => (
-                  <div key={d.id} className="flex items-center gap-3 p-3">
-                    <button onClick={() => setViewing(d)} className="flex items-center gap-3 min-w-0 flex-1 text-left">
-                      <div className="w-10 h-10 rounded-xl bg-soft grid place-items-center shrink-0"><DocIcon d={d} /></div>
-                      <div className="min-w-0">
-                        <div className="text-sm font-medium truncate">{d.name}</div>
-                        <div className="text-xs text-muted">{d.kind === 'link' ? 'Lien Google' : fileSize(d.size)} · {dateFr(d.created_at?.slice(0, 10))}</div>
-                      </div>
-                    </button>
-                    {d.kind === 'link' && <a href={d.url!} target="_blank" rel="noreferrer" className="p-2 rounded-lg hover:bg-black/[.05]" aria-label="Ouvrir"><ExternalLink size={16} /></a>}
-                    <button onClick={() => del(d)} className="p-2 rounded-lg hover:bg-black/[.05]" aria-label="Supprimer"><Trash2 size={16} /></button>
-                  </div>
-                ))}
-              </Card>
-            )}
+      <SectionTitle action={<Button size="sm" onClick={() => setAdding(docs.some((d) => d.category === 'devis') ? 'autre' : 'devis')}><FileUp size={16} /> Ajouter</Button>}>Documents du chantier <span className="font-normal">({docs.length})</span></SectionTitle>
+      {docs.length === 0 ? <Card><Empty icon={<FolderOpen size={22} />} title="Aucun document" text="Devis, plans, planning, photos : tout se retrouve ici, consultable sans téléchargement." /></Card> : (
+        <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-3">
+          {docs.map((d) => <DocTile key={d.id} doc={d} label={d.name.replace(/\.pdf$/i, '')} sub={catLabel(d)} onOpen={() => setViewing(d)} />)}
         </div>
-      ))}
+      )}
+      {receipts.length > 0 && (
+        <div>
+          <SectionTitle>Factures de dépenses <span className="font-normal">({receipts.length})</span></SectionTitle>
+          <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-3">
+            {receipts.map((e) => { const d = receiptDoc(e); return <DocTile key={d.id} doc={d} receipt label={e.supplier || (e.category === 'sous_traitance' ? 'Sous-traitant' : 'Fournisseur')} sub={`${dateFr(e.date)} · ${money(Number(e.amount_ht))} HT`} onOpen={() => setViewing(d)} /> })}
+          </div>
+        </div>
+      )}
       <Sheet open={!!adding} onClose={() => setAdding(null)} title="Ajouter un document">{adding && <DocumentForm projectId={project.id} defaultCategory={adding} onDone={() => setAdding(null)} />}</Sheet>
-      <DocViewer doc={viewing} onClose={() => setViewing(null)} />
+      <DocViewer doc={viewing} onClose={() => setViewing(null)} onDelete={viewing && !isReceipt(viewing) ? () => del(viewing) : undefined} />
     </div>
-  )
-}
-
-function DocIcon({ d }: { d: DocumentItem }) {
-  if (d.kind === 'link') return <Link2 size={18} />
-  if (isImage(d.mime, d.name)) return <ImageIcon size={18} />
-  if (isSheet(d.mime, d.name)) return <SheetIcon size={18} />
-  return <FileText size={18} />
-}
-
-function PhotoThumb({ doc, onOpen }: { doc: DocumentItem; onOpen: () => void }) {
-  const { url } = useFileUrl(doc.kind === 'file' ? doc.storage_path : null)
-  return (
-    <button onClick={onOpen} className="aspect-square rounded-xl overflow-hidden bg-soft relative">
-      {url && isImage(doc.mime, doc.name) ? <img src={url} alt={doc.name} className="w-full h-full object-cover" loading="lazy" /> : <div className="grid place-items-center h-full text-muted"><DocIcon d={doc} /></div>}
-      <span className="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/60 to-transparent text-white text-[10px] px-1.5 py-1 text-left">{dateFr(doc.created_at?.slice(0, 10))}</span>
-    </button>
   )
 }

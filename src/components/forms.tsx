@@ -3,8 +3,9 @@ import { Camera, Link2, Paperclip, Upload } from 'lucide-react'
 import { useData } from '../data/DataContext'
 import { backend } from '../data/backend'
 import { compressImage } from '../lib/files'
-import { stepAmount, ttc } from '../lib/calc'
-import { money2, todayIso, uid } from '../lib/format'
+import { round2, stepAmount, ttc } from '../lib/calc'
+import { AmountInput, useAmountMode } from './AmountInput'
+import { money2, pct, todayIso, uid } from '../lib/format'
 import { googleEmbed } from '../lib/google'
 import type { DocCategory, Expense, ExpenseCategory, PaymentStep, Project, ProjectStatus } from '../lib/types'
 import { ACTIVE_STATUSES, DOC_CATEGORIES, EXPENSE_CATEGORIES, STATUSES, VAT_RATES } from '../lib/types'
@@ -126,7 +127,10 @@ export function ExpenseForm({ projectId, expense, onDone, pickProject }: { proje
 export function StepPaidForm({ project, step, onDone }: { project: Project; step: PaymentStep; onDone: () => void }) {
   const { update, toast } = useData()
   const expected = stepAmount(project, step)
+  const vat = Number(step.kind === 'ts' ? (step.vat_rate ?? project.vat_rate) : project.vat_rate) || 0
+  const expectedHT = expected / (1 + vat / 100)
   const [amount, setAmount] = useState<number | ''>(step.paid_amount ?? expected)
+  const [mode, setMode] = useAmountMode('paid', 'ttc')
   const [date, setDate] = useState(step.paid_date ?? todayIso())
   const [method, setMethod] = useState(step.method ?? 'Virement')
   async function submit(e: React.FormEvent) {
@@ -140,10 +144,13 @@ export function StepPaidForm({ project, step, onDone }: { project: Project; step
   return (
     <form onSubmit={submit} className="space-y-4">
       <div className="rounded-xl bg-panel p-3 text-sm">
-        <div className="font-medium">{step.label}{step.kind === 'ts' ? ' · Travaux supplémentaires' : ` · ${String(step.percent).replace('.', ',')} %`}</div>
-        <div className="text-muted">Montant prévu : {money2(expected)} TTC</div>
+        <div className="font-medium">{step.label}{step.kind === 'ts' ? ' · Travaux supplémentaires' : ` · ${pct(Number(step.percent), 2)}`}</div>
+        <div className="text-muted">Montant prévu : {money2(expected)} TTC · {money2(round2(expectedHT))} HT</div>
       </div>
-      <Field label="Montant reçu TTC"><MoneyInput value={amount} onChange={setAmount} required /></Field>
+      <Field label="Montant reçu">
+        <AmountInput mode={mode} onModeChange={setMode} withSwitch vat={vat} baseHT={expectedHT} pctLabel="du montant prévu"
+          ht={amount === '' ? '' : Number(amount) / (1 + vat / 100)} onChange={(v) => setAmount(v ? round2(v.ttc) : '')} required />
+      </Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Date de réception"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></Field>
         <Field label="Mode"><Select value={method} onChange={(e) => setMethod(e.target.value)}>{['Virement', 'Chèque', 'Espèces', 'Carte', 'Autre'].map((m) => <option key={m}>{m}</option>)}</Select></Field>

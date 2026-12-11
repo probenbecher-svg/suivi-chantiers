@@ -11,7 +11,9 @@ import type { DocumentItem, Expense, PaymentStep, Project, ProjectStatus } from 
 import { DOC_CATEGORIES, EXPENSE_CATEGORIES, STATUSES, VAT_RATES } from '../lib/types'
 import { DocumentForm, ExpenseForm, ProjectFields, StepPaidForm, type ProjectDraft } from '../components/forms'
 import DocViewer, { FileView } from '../components/DocViewer'
-import { Button, Card, Empty, Field, Input, Kpi, Monogram, MoneyInput, Pill, Progress, SectionTitle, Segmented, Select, Sheet, StatusBadge, StepBadge, cx } from '../components/ui'
+import { AmountInput, ModeSwitch, useAmountMode } from '../components/AmountInput'
+import { roundPct } from '../lib/amount'
+import { Button, Card, Empty, Field, Input, Kpi, Monogram, Pill, Progress, SectionTitle, Segmented, Select, Sheet, StatusBadge, StepBadge, cx } from '../components/ui'
 
 type Tab = 'synthese' | 'encaissements' | 'depenses' | 'documents'
 const TABS: { id: Tab; label: string }[] = [
@@ -280,7 +282,7 @@ function StepRow({ project, step: s, today, onCall, onPay, onUnpay, onEdit }: {
     <div className="p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="font-medium">{s.label} <span className="text-muted font-normal">· {ts ? `${money2(Number(s.amount_ht) || 0)} HT · TVA ${String(s.vat_rate ?? project.vat_rate).replace('.', ',')} %` : `${String(s.percent).replace('.', ',')} %`}</span></div>
+          <div className="font-medium">{s.label} <span className="text-muted font-normal">· {ts ? `${money2(Number(s.amount_ht) || 0)} HT · TVA ${String(s.vat_rate ?? project.vat_rate).replace('.', ',')} %` : pct(Number(s.percent), 2)}</span></div>
           <div className="text-xs text-muted mt-0.5">
             {s.status === 'encaissee' ? `Reçu le ${dateFr(s.paid_date)}${s.method ? ` · ${s.method}` : ''}` : s.due_date ? `Échéance ${dateFr(s.due_date)}` : 'Échéance non définie'}
           </div>
@@ -307,7 +309,7 @@ function ExtraWorkForm({ project, step, nextPosition, onDone }: { project: Proje
   const [amount, setAmount] = useState<number | ''>(step ? Number(step.amount_ht) || 0 : '')
   const [vat, setVat] = useState<number>(Number(step?.vat_rate ?? project.vat_rate))
   const [due, setDue] = useState<string>(step?.due_date ?? todayIso())
-  const amountTTC = ttc(Number(amount) || 0, vat)
+  const [mode, setMode] = useAmountMode('ts', 'ht')
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -331,11 +333,14 @@ function ExtraWorkForm({ project, step, nextPosition, onDone }: { project: Proje
   return (
     <form onSubmit={submit} className="space-y-4">
       <Field label="Libellé"><Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Ex. TS n°1 — prises supplémentaires cuisine" required /></Field>
+      <Field label="Montant">
+        <AmountInput mode={mode} onModeChange={setMode} withSwitch vat={vat} baseHT={Number(project.amount_ht) || 0} pctLabel="du devis"
+          ht={amount} onChange={(v) => setAmount(v ? round2(v.ht) : '')} required />
+      </Field>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Montant HT" hint={`${money2(amountTTC)} TTC`}><MoneyInput value={amount} onChange={setAmount} required /></Field>
         <Field label="TVA"><Select value={vat} onChange={(e) => setVat(Number(e.target.value))}>{VAT_RATES.map((r) => <option key={r} value={r}>{String(r).replace('.', ',')} %</option>)}</Select></Field>
+        <Field label="Échéance"><Input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field>
       </div>
-      <Field label="Échéance"><Input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field>
       <p className="text-xs text-muted">Le montant s’ajoute au facturé du chantier (marge, reste à encaisser, tableau de bord). L’échéancier du devis n’est pas modifié.</p>
       <Button type="submit" className="w-full">{step ? 'Enregistrer' : 'Ajouter la facture TS'}</Button>
       {step && <Button type="button" variant="danger" className="w-full" onClick={del}><Trash2 size={14} /> Supprimer</Button>}
@@ -350,15 +355,20 @@ function ScheduleEditor({ project, steps, onDone, insert, update, remove }: {
 }) {
   type Row = { id: string; label: string; percent: number | ''; due_date: string | null; isNew?: boolean; locked: boolean }
   const [rows, setRows] = useState<Row[]>(steps.map((s) => ({ id: s.id, label: s.label, percent: Number(s.percent), due_date: s.due_date, locked: s.status === 'encaissee' })))
-  const total = rows.reduce((s, r) => s + (Number(r.percent) || 0), 0)
+  const [mode, setMode] = useAmountMode('schedule', 'pct')
+  const total = roundPct(rows.reduce((s, r) => s + (Number(r.percent) || 0), 0))
   const set = (i: number, patch: Partial<Row>) => setRows((r) => r.map((x, k) => (k === i ? { ...x, ...patch } : x)))
-  const totalTTC = ttc(project.amount_ht, project.vat_rate)
+  const baseHT = Number(project.amount_ht) || 0
+  const vat = Number(project.vat_rate) || 0
+  const totalTTC = ttc(baseHT, vat)
+  const ok = Math.abs(total - 100) < 0.005
+  const rest = roundPct(100 - total)
 
   async function save() {
     const keep = new Set(rows.map((r) => r.id))
     for (const s of steps) if (!keep.has(s.id)) await remove('payment_steps', s.id)
     for (const [i, r] of rows.entries()) {
-      const row = { position: i, label: r.label, percent: Number(r.percent) || 0, due_date: r.due_date || null }
+      const row = { position: i, label: r.label, percent: roundPct(Number(r.percent) || 0), due_date: r.due_date || null }
       if (r.isNew) await insert('payment_steps', { id: r.id, project_id: project.id, kind: 'acompte', ...row, status: 'a_appeler', paid_date: null, paid_amount: null, method: null })
       else await update('payment_steps', r.id, row)
     }
@@ -367,20 +377,29 @@ function ScheduleEditor({ project, steps, onDone, insert, update, remove }: {
 
   return (
     <div className="space-y-3">
+      <div className="flex items-center justify-between gap-3">
+        <div className="text-sm text-muted">Saisir les montants en</div>
+        <ModeSwitch value={mode} onChange={setMode} className="w-40" />
+      </div>
+      <div className="text-xs text-muted">Devis : {money2(baseHT)} HT · {money2(totalTTC)} TTC (TVA {String(vat).replace('.', ',')} %)</div>
       {rows.map((r, i) => (
         <div key={r.id} className="rounded-xl border border-line p-3 space-y-2">
           <div className="flex gap-2">
             <Input value={r.label} onChange={(e) => set(i, { label: e.target.value })} className="flex-1" />
             {!r.locked && <Button variant="ghost" size="sm" className="!h-11" onClick={() => setRows((x) => x.filter((_, k) => k !== i))} aria-label="Supprimer"><Trash2 size={16} /></Button>}
           </div>
-          <div className="grid grid-cols-2 gap-2">
-            <Field label="%" hint={money2(totalTTC * (Number(r.percent) || 0) / 100)}><MoneyInput value={r.percent} onChange={(n) => set(i, { percent: n })} /></Field>
-            <Field label="Échéance"><Input type="date" value={r.due_date ?? ''} onChange={(e) => set(i, { due_date: e.target.value || null })} /></Field>
+          <div className="grid grid-cols-[1fr_9.5rem] gap-2 items-start">
+            <AmountInput mode={mode} vat={vat} baseHT={baseHT} ht={r.percent === '' ? '' : (baseHT * r.percent) / 100}
+              onChange={(v) => set(i, { percent: v ? roundPct(v.pct) : '' })} />
+            <Input type="date" value={r.due_date ?? ''} onChange={(e) => set(i, { due_date: e.target.value || null })} aria-label="Échéance" />
           </div>
         </div>
       ))}
-      <Button variant="secondary" className="w-full" onClick={() => setRows((r) => [...r, { id: uid(), label: 'Acompte', percent: Math.max(0, round2(100 - total)), due_date: null, isNew: true, locked: false }])}><Plus size={16} /> Ajouter une étape</Button>
-      <div className={cx('text-sm text-center tabular', total === 100 ? 'text-ok' : 'text-warn')}>Total : {pct(total, 2)}</div>
+      <Button variant="secondary" className="w-full" onClick={() => setRows((r) => [...r, { id: uid(), label: 'Acompte', percent: Math.max(0, rest), due_date: null, isNew: true, locked: false }])}><Plus size={16} /> Ajouter une étape</Button>
+      <div className={cx('text-sm text-center tabular', ok ? 'text-ok' : 'text-warn')}>
+        Total : {pct(total, 2)} · {money2(totalTTC * total / 100)} TTC
+        {!ok && <span className="block text-xs">{rest > 0 ? 'Reste à répartir' : 'Dépassement'} : {pct(Math.abs(rest), 2)} · {money2(Math.abs(baseHT * rest / 100))} HT · {money2(Math.abs(totalTTC * rest / 100))} TTC</span>}
+      </div>
       <Button className="w-full" onClick={save}>Enregistrer</Button>
     </div>
   )

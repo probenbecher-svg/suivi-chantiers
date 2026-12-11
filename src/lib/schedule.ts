@@ -11,13 +11,14 @@ export function scheduleDates(steps: ScheduleTemplateStep[], start: string | nul
 
 /**
  * Recale les échéances non encaissées sur les dates du chantier (même répartition qu’à la création).
- * Les acomptes déjà encaissés gardent leur date. Renvoie uniquement les échéances dont la date change.
+ * Les acomptes déjà encaissés gardent leur date ; les factures de TS ne sont pas concernées.
+ * Renvoie uniquement les échéances dont la date change.
  */
-export function realignSteps<T extends { id: string; position: number; status: string; due_date: string | null }>(
+export function realignSteps<T extends { id: string; position: number; status: string; due_date: string | null; kind?: string }>(
   steps: T[], start: string | null, end: string | null,
 ): { id: string; due_date: string | null }[] {
   if (!start) return []
-  const sorted = [...steps].sort((a, b) => a.position - b.position)
+  const sorted = steps.filter((s) => s.kind !== 'ts').sort((a, b) => a.position - b.position)
   const dates = scheduleDates(sorted.map(() => ({ label: '', percent: 0 })), start, end)
   return sorted
     .map((s, i) => ({ s, d: dates[i] }))

@@ -63,3 +63,27 @@ describe('encaissements à venir', () => {
     expect(r.undated).toBe(3513.4)
   })
 })
+
+describe('travaux supplémentaires (TS)', () => {
+  const ts = (id: string, ht: number, status: PaymentStep['status'], due: string | null = null, vat: number | null = 20): PaymentStep =>
+    ({ id, project_id: 'p1', kind: 'ts', position: 9, label: id, percent: 0, amount_ht: ht, vat_rate: vat, due_date: due, status, paid_date: null, paid_amount: null, method: null })
+  const steps = [step('a', 50, 'encaissee'), step('b', 50, 'a_appeler'), ts('t1', 1000, 'encaissee'), ts('t2', 500, 'appelee', '2026-12-01', null)]
+  const f = projectFinance(p, steps, [exp('fournitures', 8000)], '2026-12-07')
+  it('s’ajoutent au facturé et à la marge', () => {
+    expect(f.quoteHT).toBe(31940)
+    expect(f.extrasHT).toBe(1500)
+    expect(f.billedHT).toBe(33440)
+    expect(f.marginHT).toBe(25440)
+    expect(stepAmount(p, steps[2])).toBe(1200)
+    expect(stepAmount(p, steps[3])).toBe(550) // TVA du chantier par défaut
+    expect(f.billedTTC).toBe(35134 + 1200 + 550)
+  })
+  it('se suivent comme des acomptes sans fausser le % de l’échéancier', () => {
+    expect(f.scheduledPercent).toBe(100)
+    expect(f.receivedTTC).toBe(17567 + 1200)
+    expect(f.remainingTTC).toBe(17567 + 550)
+    expect(f.lateSteps.map((s) => s.id)).toEqual(['t2'])
+    expect(f.lateTTC).toBe(550)
+  })
+})
+

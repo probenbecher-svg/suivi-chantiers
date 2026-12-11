@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, CalendarClock, Camera, ExternalLink, FileText, FileUp, Image as ImageIcon, Link2, Pencil, Plus, Receipt, Sheet as SheetIcon, Trash2, Wallet } from 'lucide-react'
+import { ArrowLeft, CalendarClock, FilePlus2, Camera, ExternalLink, FileText, FileUp, Image as ImageIcon, Link2, Pencil, Plus, Receipt, Sheet as SheetIcon, Trash2, Wallet } from 'lucide-react'
 import { useData } from '../data/DataContext'
 import { backend } from '../data/backend'
-import { isStepLate, marginAlert, projectFinance, round2, stepAmount, ttc } from '../lib/calc'
+import { isStepLate, isTS, marginAlert, projectFinance, round2, stepAmount, ttc } from '../lib/calc'
 import { dateFr, fileSize, money, money2, pct, todayIso, uid } from '../lib/format'
 import { isImage, isSheet, useFileUrl } from '../lib/files'
 import { realignSteps, scheduleDates } from '../lib/schedule'
 import type { DocumentItem, Expense, PaymentStep, Project, ProjectStatus } from '../lib/types'
-import { DOC_CATEGORIES, EXPENSE_CATEGORIES, STATUSES } from '../lib/types'
+import { DOC_CATEGORIES, EXPENSE_CATEGORIES, STATUSES, VAT_RATES } from '../lib/types'
 import { DocumentForm, ExpenseForm, ProjectFields, StepPaidForm, type ProjectDraft } from '../components/forms'
 import DocViewer, { FileView } from '../components/DocViewer'
 import { Button, Card, Empty, Field, Input, Kpi, Monogram, MoneyInput, Pill, Progress, SectionTitle, Segmented, Select, Sheet, StatusBadge, StepBadge, cx } from '../components/ui'
@@ -107,7 +107,7 @@ function Synthese({ project, editRequest = 0 }: { project: Project; editRequest?
   return (
     <div>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Kpi label="Facturé HT" value={money(f.billedHT)} sub={`${money(f.billedTTC)} TTC · TVA ${String(project.vat_rate).replace('.', ',')} %`} />
+        <Kpi label="Facturé HT" value={money(f.billedHT)} sub={f.extrasHT ? `Devis ${money(f.quoteHT)} + TS ${money(f.extrasHT)}` : `${money(f.billedTTC)} TTC · TVA ${String(project.vat_rate).replace('.', ',')} %`} />
         <Kpi label="Coût réel HT" value={money(f.costHT)} sub={`Fourn. ${money(f.materialsHT)} · S-T ${money(f.subcontractHT)}`} />
         <Kpi label="Marge brute HT" value={money(f.marginHT)} sub={f.costHT ? `${pct(f.marginPct)}${low ? ` · sous le seuil de ${threshold} %` : ''}` : 'Aucune dépense saisie'} tone={f.costHT ? (low ? 'bad' : 'ok') : undefined} />
         <Kpi label="Encaissé TTC" value={money(f.receivedTTC)} sub={`Reste ${money(f.remainingTTC)}${f.lateTTC ? ` · ${money(f.lateTTC)} en retard` : ''}`} tone={f.lateTTC ? 'bad' : undefined} />
@@ -162,6 +162,7 @@ function Synthese({ project, editRequest = 0 }: { project: Project; editRequest?
         <Info label="Client" value={project.client_name} />
         <Info label="Adresse" value={project.address} />
         <Info label="Devis" value={[project.quote_number, project.quote_date && `du ${dateFr(project.quote_date)}`].filter(Boolean).join(' ')} />
+        {f.extrasHT !== 0 && <Info label="Travaux supplémentaires" value={`${money(f.extrasHT)} HT · ${money(f.extrasTTC)} TTC`} />}
         <Info label="Dates" value={`${dateFr(project.start_date)} → ${dateFr(project.end_date)}`} />
         {project.notes && <div className="sm:col-span-2"><Info label="Notes" value={project.notes} /></div>}
       </Card>
@@ -201,25 +202,34 @@ function Encaissements({ project }: { project: Project }) {
   const { db, update, insert, remove, toast } = useData()
   const [paying, setPaying] = useState<PaymentStep | null>(null)
   const [editing, setEditing] = useState(false)
+  const [tsEdit, setTsEdit] = useState<PaymentStep | 'new' | null>(null)
   const today = todayIso()
-  const steps = db.payment_steps.filter((s) => s.project_id === project.id).sort((a, b) => a.position - b.position)
+  const all = db.payment_steps.filter((s) => s.project_id === project.id).sort((a, b) => a.position - b.position)
+  const steps = all.filter((s) => !isTS(s))
+  const extras = all.filter(isTS).sort((a, b) => (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999') || a.position - b.position)
   const f = projectFinance(project, db.payment_steps, db.expenses, today)
   const moves = realignSteps(steps, project.start_date, project.end_date)
 
   async function applyDefault() {
     for (const [i, s] of db.settings.default_schedule.entries())
-      await insert('payment_steps', { id: uid(), project_id: project.id, position: i, label: s.label, percent: s.percent, due_date: scheduleDates(db.settings.default_schedule, project.start_date, project.end_date)[i], status: 'a_appeler', paid_date: null, paid_amount: null, method: null })
+      await insert('payment_steps', { id: uid(), project_id: project.id, kind: 'acompte', position: i, label: s.label, percent: s.percent, due_date: scheduleDates(db.settings.default_schedule, project.start_date, project.end_date)[i], status: 'a_appeler', paid_date: null, paid_amount: null, method: null })
   }
+
+  const row = (s: PaymentStep) => (
+    <StepRow key={s.id} project={project} step={s} today={today} onPay={() => setPaying(s)} onEdit={isTS(s) ? () => setTsEdit(s) : undefined}
+      onCall={() => { update('payment_steps', s.id, { status: 'appelee', due_date: s.due_date && s.due_date >= today ? s.due_date : addDays(today, 7) }); toast(`${isTS(s) ? 'Facture TS' : 'Acompte'} appelé${isTS(s) ? 'e' : ''} (échéance à 7 jours)`) }}
+      onUnpay={() => update('payment_steps', s.id, { status: 'appelee', paid_amount: null, paid_date: null })} />
+  )
 
   return (
     <div>
       <div className="grid grid-cols-3 gap-3">
-        <Kpi label="Total TTC" value={money(f.billedTTC)} />
+        <Kpi label="Total TTC" value={money(f.billedTTC)} sub={f.extrasTTC ? `dont TS ${money(f.extrasTTC)}` : undefined} />
         <Kpi label="Encaissé" value={money(f.receivedTTC)} sub={pct(f.receivedPct, 0)} tone="ok" />
         <Kpi label="Reste" value={money(f.remainingTTC)} sub={f.lateTTC ? `${money(f.lateTTC)} en retard` : f.calledTTC ? `${money(f.calledTTC)} appelé` : undefined} tone={f.lateTTC ? 'bad' : undefined} />
       </div>
 
-      <SectionTitle action={steps.length > 0 && <Button size="sm" variant="ghost" onClick={() => setEditing(true)}><Pencil size={14} /> Modifier l’échéancier</Button>}>Échéancier</SectionTitle>
+      <SectionTitle action={steps.length > 0 && <Button size="sm" variant="ghost" onClick={() => setEditing(true)}><Pencil size={14} /> Modifier l’échéancier</Button>}>Échéancier du devis</SectionTitle>
       {moves.length > 0 && (
         <div className="mb-3 rounded-xl bg-white shadow-card p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-3">
           <CalendarClock size={18} className="shrink-0 text-ink-2" />
@@ -235,32 +245,17 @@ function Encaissements({ project }: { project: Project }) {
         <Card><Empty icon={<Wallet size={22} />} title="Pas d’échéancier" text={`Appliquer l’échéancier par défaut : ${db.settings.default_schedule.map((s) => s.percent + ' %').join(' / ')}.`}
           action={<Button onClick={applyDefault}>Créer l’échéancier</Button>} /></Card>
       ) : (
-        <Card className="divide-y divide-line">
-          {steps.map((s) => {
-            const late = isStepLate(s, today)
-            return (
-              <div key={s.id} className="p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="font-medium">{s.label} <span className="text-muted font-normal">· {String(s.percent).replace('.', ',')} %</span></div>
-                    <div className="text-xs text-muted mt-0.5">
-                      {s.status === 'encaissee' ? `Reçu le ${dateFr(s.paid_date)}${s.method ? ` · ${s.method}` : ''}` : s.due_date ? `Échéance ${dateFr(s.due_date)}` : 'Échéance non définie'}
-                    </div>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <div className="font-semibold tabular">{money2(s.status === 'encaissee' ? (s.paid_amount ?? stepAmount(project, s)) : stepAmount(project, s))}</div>
-                    <div className="mt-1"><StepBadge status={s.status} late={late} /></div>
-                  </div>
-                </div>
-                <div className="flex gap-2 mt-3">
-                  {s.status === 'a_appeler' && <Button size="sm" variant="secondary" onClick={() => { update('payment_steps', s.id, { status: 'appelee', due_date: s.due_date && s.due_date >= today ? s.due_date : addDays(today, 7) }); toast('Acompte appelé (échéance à 7 jours)') }}>Marquer appelé</Button>}
-                  {s.status !== 'encaissee' && <Button size="sm" onClick={() => setPaying(s)}>Encaissé</Button>}
-                  {s.status === 'encaissee' && <Button size="sm" variant="ghost" onClick={() => update('payment_steps', s.id, { status: 'appelee', paid_amount: null, paid_date: null })}>Annuler l’encaissement</Button>}
-                </div>
-              </div>
-            )
-          })}
-        </Card>
+        <Card className="divide-y divide-line">{steps.map(row)}</Card>
+      )}
+
+      <SectionTitle action={<Button size="sm" variant="ghost" onClick={() => setTsEdit('new')}><Plus size={14} /> Facture TS</Button>}>
+        Travaux supplémentaires{extras.length > 0 && <span className="font-normal"> · {money(f.extrasHT)} HT</span>}
+      </SectionTitle>
+      {extras.length === 0 ? (
+        <Card><Empty icon={<FilePlus2 size={22} />} title="Aucun TS" text="Ajoutez ici les factures de travaux supplémentaires : elles s’ajoutent au chiffre d’affaires du chantier et se suivent comme les acomptes."
+          action={<Button variant="secondary" onClick={() => setTsEdit('new')}><Plus size={16} /> Ajouter une facture TS</Button>} /></Card>
+      ) : (
+        <Card className="divide-y divide-line">{extras.map(row)}</Card>
       )}
 
       <Sheet open={!!paying} onClose={() => setPaying(null)} title="Encaissement">
@@ -269,7 +264,82 @@ function Encaissements({ project }: { project: Project }) {
       <Sheet open={editing} onClose={() => setEditing(false)} title="Échéancier">
         <ScheduleEditor project={project} steps={steps} onDone={() => setEditing(false)} insert={insert} update={update} remove={remove} />
       </Sheet>
+      <Sheet open={!!tsEdit} onClose={() => setTsEdit(null)} title={tsEdit === 'new' ? 'Nouvelle facture TS' : 'Facture TS'}>
+        {tsEdit && <ExtraWorkForm key={tsEdit === 'new' ? 'new' : tsEdit.id} project={project} step={tsEdit === 'new' ? null : tsEdit} nextPosition={all.reduce((m, s) => Math.max(m, s.position + 1), 0)} onDone={() => setTsEdit(null)} />}
+      </Sheet>
     </div>
+  )
+}
+
+function StepRow({ project, step: s, today, onCall, onPay, onUnpay, onEdit }: {
+  project: Project; step: PaymentStep; today: string; onCall: () => void; onPay: () => void; onUnpay: () => void; onEdit?: () => void
+}) {
+  const late = isStepLate(s, today)
+  const ts = isTS(s)
+  return (
+    <div className="p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="font-medium">{s.label} <span className="text-muted font-normal">· {ts ? `${money2(Number(s.amount_ht) || 0)} HT · TVA ${String(s.vat_rate ?? project.vat_rate).replace('.', ',')} %` : `${String(s.percent).replace('.', ',')} %`}</span></div>
+          <div className="text-xs text-muted mt-0.5">
+            {s.status === 'encaissee' ? `Reçu le ${dateFr(s.paid_date)}${s.method ? ` · ${s.method}` : ''}` : s.due_date ? `Échéance ${dateFr(s.due_date)}` : 'Échéance non définie'}
+          </div>
+        </div>
+        <div className="text-right shrink-0">
+          <div className="font-semibold tabular">{money2(s.status === 'encaissee' ? (s.paid_amount ?? stepAmount(project, s)) : stepAmount(project, s))}</div>
+          <div className="mt-1"><StepBadge status={s.status} late={late} /></div>
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-2 mt-3">
+        {s.status === 'a_appeler' && <Button size="sm" variant="secondary" onClick={onCall}>Marquer appelé</Button>}
+        {s.status !== 'encaissee' && <Button size="sm" onClick={onPay}>Encaissé</Button>}
+        {s.status === 'encaissee' && <Button size="sm" variant="ghost" onClick={onUnpay}>Annuler l’encaissement</Button>}
+        {onEdit && <Button size="sm" variant="ghost" onClick={onEdit}><Pencil size={14} /> Modifier</Button>}
+      </div>
+    </div>
+  )
+}
+
+/** Facture de travaux supplémentaires : montant HT propre, s’ajoute au CA du chantier. */
+function ExtraWorkForm({ project, step, nextPosition, onDone }: { project: Project; step: PaymentStep | null; nextPosition: number; onDone: () => void }) {
+  const { insert, update, remove, toast } = useData()
+  const [label, setLabel] = useState(step?.label ?? 'Travaux supplémentaires')
+  const [amount, setAmount] = useState<number | ''>(step ? Number(step.amount_ht) || 0 : '')
+  const [vat, setVat] = useState<number>(Number(step?.vat_rate ?? project.vat_rate))
+  const [due, setDue] = useState<string>(step?.due_date ?? todayIso())
+  const amountTTC = ttc(Number(amount) || 0, vat)
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault()
+    const patch = { label: label.trim() || 'Travaux supplémentaires', amount_ht: Number(amount) || 0, vat_rate: vat, due_date: due || null }
+    try {
+      if (step) await update('payment_steps', step.id, patch)
+      else await insert('payment_steps', { id: uid(), project_id: project.id, kind: 'ts', position: nextPosition, percent: 0, status: 'a_appeler', paid_date: null, paid_amount: null, method: null, ...patch })
+      toast(step ? 'Facture TS mise à jour' : 'Facture TS ajoutée')
+      onDone()
+    } catch { /* */ }
+  }
+
+  async function del() {
+    if (!step) return
+    if (!confirm(`Supprimer la facture TS « ${step.label} »${step.status === 'encaissee' ? ' (déjà encaissée)' : ''} ?`)) return
+    await remove('payment_steps', step.id)
+    toast('Facture TS supprimée')
+    onDone()
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      <Field label="Libellé"><Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Ex. TS n°1 — prises supplémentaires cuisine" required /></Field>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Montant HT" hint={`${money2(amountTTC)} TTC`}><MoneyInput value={amount} onChange={setAmount} required /></Field>
+        <Field label="TVA"><Select value={vat} onChange={(e) => setVat(Number(e.target.value))}>{VAT_RATES.map((r) => <option key={r} value={r}>{String(r).replace('.', ',')} %</option>)}</Select></Field>
+      </div>
+      <Field label="Échéance"><Input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field>
+      <p className="text-xs text-muted">Le montant s’ajoute au facturé du chantier (marge, reste à encaisser, tableau de bord). L’échéancier du devis n’est pas modifié.</p>
+      <Button type="submit" className="w-full">{step ? 'Enregistrer' : 'Ajouter la facture TS'}</Button>
+      {step && <Button type="button" variant="danger" className="w-full" onClick={del}><Trash2 size={14} /> Supprimer</Button>}
+    </form>
   )
 }
 const addDays = (iso: string, n: number) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
@@ -289,7 +359,7 @@ function ScheduleEditor({ project, steps, onDone, insert, update, remove }: {
     for (const s of steps) if (!keep.has(s.id)) await remove('payment_steps', s.id)
     for (const [i, r] of rows.entries()) {
       const row = { position: i, label: r.label, percent: Number(r.percent) || 0, due_date: r.due_date || null }
-      if (r.isNew) await insert('payment_steps', { id: r.id, project_id: project.id, ...row, status: 'a_appeler', paid_date: null, paid_amount: null, method: null })
+      if (r.isNew) await insert('payment_steps', { id: r.id, project_id: project.id, kind: 'acompte', ...row, status: 'a_appeler', paid_date: null, paid_amount: null, method: null })
       else await update('payment_steps', r.id, row)
     }
     onDone()

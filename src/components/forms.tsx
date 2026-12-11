@@ -140,7 +140,7 @@ export function StepPaidForm({ project, step, onDone }: { project: Project; step
   return (
     <form onSubmit={submit} className="space-y-4">
       <div className="rounded-xl bg-panel p-3 text-sm">
-        <div className="font-medium">{step.label} · {String(step.percent).replace('.', ',')} %</div>
+        <div className="font-medium">{step.label}{step.kind === 'ts' ? ' · Travaux supplémentaires' : ` · ${String(step.percent).replace('.', ',')} %`}</div>
         <div className="text-muted">Montant prévu : {money2(expected)} TTC</div>
       </div>
       <Field label="Montant reçu TTC"><MoneyInput value={amount} onChange={setAmount} required /></Field>
@@ -159,7 +159,7 @@ export function QuickPaymentForm({ projectId, onDone }: { projectId?: string; on
   const [pid, setPid] = useState(projectId ?? '')
   const [sid, setSid] = useState('')
   const project = db.projects.find((p) => p.id === pid)
-  const steps = db.payment_steps.filter((s) => s.project_id === pid && s.status !== 'encaissee').sort((a, b) => a.position - b.position)
+  const steps = db.payment_steps.filter((s) => s.project_id === pid && s.status !== 'encaissee').sort((a, b) => Number(a.kind === 'ts') - Number(b.kind === 'ts') || a.position - b.position)
   const step = steps.find((s) => s.id === sid) ?? steps[0]
   return (
     <div className="space-y-4">
@@ -169,7 +169,7 @@ export function QuickPaymentForm({ projectId, onDone }: { projectId?: string; on
         : <>
           <Field label="Acompte">
             <Select value={step?.id} onChange={(e) => setSid(e.target.value)}>
-              {steps.map((s) => <option key={s.id} value={s.id}>{s.label} — {money2(stepAmount(project, s))}</option>)}
+              {steps.map((s) => <option key={s.id} value={s.id}>{s.kind === 'ts' ? 'TS · ' : ''}{s.label} — {money2(stepAmount(project, s))}</option>)}
             </Select>
           </Field>
           {step && <StepPaidForm key={step.id} project={project} step={step} onDone={onDone} />}

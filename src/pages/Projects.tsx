@@ -42,7 +42,7 @@ export default function Projects() {
       </div>
       {list.length === 0 ? <Card><Empty title="Aucun chantier" text={db.projects.length ? 'Aucun résultat pour ce filtre.' : 'Commencez par importer vos devis Bobby ou Costructor.'} /></Card> : (
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {list.map((p) => <ProjectCard key={p.id} project={p} f={projectFinance(p, db.payment_steps, db.expenses, today)} threshold={db.settings.margin_threshold} />)}
+          {list.map((p) => <ProjectCard key={p.id} project={p} f={projectFinance(p, db.payment_steps, db.expenses, today, db.subcontracts)} threshold={db.settings.margin_threshold} />)}
         </div>
       )}
     </div>

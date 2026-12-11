@@ -70,6 +70,20 @@ export interface Expense {
   lot: string | null
   paid: boolean
   receipt_path: string | null
+  /** Paiement rattaché à un contrat de sous-traitance. */
+  subcontract_id?: string | null
+  created_at?: string
+}
+
+/** Contrat de sous-traitance : budget engagé auprès d’un sous-traitant, réglé par paiements successifs (dépenses rattachées). */
+export interface Subcontract {
+  id: string
+  project_id: string
+  name: string
+  description: string | null
+  amount_ht: number
+  vat_rate: number
+  lot: string | null
   created_at?: string
 }
 
@@ -116,7 +130,8 @@ export interface DB {
   quote_lots: QuoteLot[]
   payment_steps: PaymentStep[]
   expenses: Expense[]
+  subcontracts: Subcontract[]
   documents: DocumentItem[]
   settings: Settings
 }
-export type TableName = 'projects' | 'quote_lots' | 'payment_steps' | 'expenses' | 'documents'
+export type TableName = 'projects' | 'quote_lots' | 'payment_steps' | 'expenses' | 'subcontracts' | 'documents'

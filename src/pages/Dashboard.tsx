@@ -12,10 +12,10 @@ export default function Dashboard() {
   const { db, loading } = useData()
   const today = todayIso()
   const threshold = db.settings.margin_threshold
-  const totals = useMemo(() => portfolio(db.projects, db.payment_steps, db.expenses, today), [db, today])
+  const totals = useMemo(() => portfolio(db.projects, db.payment_steps, db.expenses, today, db.subcontracts), [db, today])
   const active = db.projects.filter((p) => ACTIVE_STATUSES.includes(p.status))
   const pipeline = db.projects.filter((p) => p.status === 'prospect' || p.status === 'devis_envoye')
-  const finances = new Map(db.projects.map((p) => [p.id, projectFinance(p, db.payment_steps, db.expenses, today)]))
+  const finances = new Map(db.projects.map((p) => [p.id, projectFinance(p, db.payment_steps, db.expenses, today, db.subcontracts)]))
   const collections = useMemo(() => upcomingCollections(db.projects, db.payment_steps, today, 6), [db, today])
 
   const alerts = useMemo(() => {

@@ -18,7 +18,7 @@ interface DataApi {
   toastMsg: string | null
 }
 
-const EMPTY: DB = { projects: [], quote_lots: [], payment_steps: [], expenses: [], documents: [], settings: DEFAULT_SETTINGS }
+const EMPTY: DB = { projects: [], quote_lots: [], payment_steps: [], expenses: [], subcontracts: [], documents: [], settings: DEFAULT_SETTINGS }
 const Ctx = createContext<DataApi | null>(null)
 
 export function DataProvider({ children }: { children: ReactNode }) {
@@ -72,9 +72,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setDb((d) => {
         const next = { ...d, [table]: (d[table] as unknown as Row[]).filter((r) => r.id !== id) }
         if (table === 'projects') {
-          for (const t of ['quote_lots', 'payment_steps', 'expenses', 'documents'] as const)
+          for (const t of ['quote_lots', 'payment_steps', 'expenses', 'subcontracts', 'documents'] as const)
             (next as Record<string, unknown>)[t] = (d[t] as { project_id: string }[]).filter((r) => r.project_id !== id)
         }
+        if (table === 'subcontracts')
+          (next as DB).expenses = d.expenses.map((e) => (e.subcontract_id === id ? { ...e, subcontract_id: null } : e))
         return next as DB
       })
       return guard(() => backend.remove(table, id))

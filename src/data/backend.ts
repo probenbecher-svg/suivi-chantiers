@@ -17,7 +17,7 @@ export interface Backend {
   subscribe(onChange: () => void): () => void
 }
 
-const TABLES: TableName[] = ['projects', 'quote_lots', 'payment_steps', 'expenses', 'documents']
+const TABLES: TableName[] = ['projects', 'quote_lots', 'payment_steps', 'expenses', 'subcontracts', 'documents']
 const safeName = (n: string) => n.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w.-]+/g, '_').slice(-80)
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
@@ -33,13 +33,14 @@ function supabaseBackend(sb: SupabaseClient): Backend {
   return {
     mode: 'supabase',
     async loadAll() {
-      const [projects, quote_lots, payment_steps, expenses, documents, settings] = await Promise.all([
+      const [projects, quote_lots, payment_steps, expenses, documents, settings, subcontracts] = await Promise.all([
         sb.from('projects').select('*').order('created_at', { ascending: false }),
         sb.from('quote_lots').select('*').order('position'),
         sb.from('payment_steps').select('*').order('position'),
         sb.from('expenses').select('*').order('date', { ascending: false }),
         sb.from('documents').select('*').order('created_at', { ascending: false }),
         sb.from('settings').select('*').maybeSingle(),
+        sb.from('subcontracts').select('*').order('created_at'),
       ])
       const s = check(settings) as Settings | null
       return {
@@ -47,6 +48,8 @@ function supabaseBackend(sb: SupabaseClient): Backend {
         quote_lots: check(quote_lots) ?? [],
         payment_steps: check(payment_steps) ?? [],
         expenses: check(expenses) ?? [],
+        // Table absente tant que la migration n’est pas passée : on continue sans contrats.
+        subcontracts: subcontracts.error ? [] : subcontracts.data ?? [],
         documents: check(documents) ?? [],
         settings: s ? { margin_threshold: Number(s.margin_threshold), default_schedule: s.default_schedule } : DEFAULT_SETTINGS,
       } as DB
@@ -90,8 +93,8 @@ const bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('chant
 function demoBackend(): Backend {
   const read = (): DB => {
     const raw = localStorage.getItem(LS_KEY)
-    if (raw) return JSON.parse(raw)
-    return { projects: [], quote_lots: [], payment_steps: [], expenses: [], documents: [], settings: DEFAULT_SETTINGS }
+    if (raw) return { subcontracts: [], ...JSON.parse(raw) }
+    return { projects: [], quote_lots: [], payment_steps: [], expenses: [], subcontracts: [], documents: [], settings: DEFAULT_SETTINGS }
   }
   const write = (db: DB) => { localStorage.setItem(LS_KEY, JSON.stringify(db)); bc?.postMessage('changed') }
   const now = () => new Date().toISOString()
@@ -112,9 +115,11 @@ function demoBackend(): Backend {
       const db = read()
       db[table] = (db[table] as { id: string; project_id?: string }[]).filter((r) => r.id !== id) as never
       if (table === 'projects') {
-        for (const t of ['quote_lots', 'payment_steps', 'expenses', 'documents'] as const)
+        for (const t of ['quote_lots', 'payment_steps', 'expenses', 'subcontracts', 'documents'] as const)
           db[t] = (db[t] as { project_id: string }[]).filter((r) => r.project_id !== id) as never
       }
+      if (table === 'subcontracts')
+        db.expenses = db.expenses.map((e) => (e.subcontract_id === id ? { ...e, subcontract_id: null } : e))
       write(db)
     },
     async saveSettings(s) { const db = read(); db.settings = s; write(db) },

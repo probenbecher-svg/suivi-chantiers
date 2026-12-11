@@ -67,6 +67,23 @@ create table if not exists expenses (
   created_at timestamptz not null default now()
 );
 
+-- ---------- Contrats de sous-traitance (budget par sous-traitant) ----------
+create table if not exists subcontracts (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  project_id uuid not null references projects(id) on delete cascade,
+  name text not null,
+  description text,
+  amount_ht numeric(12,2) not null default 0,
+  vat_rate numeric(5,2) not null default 0,
+  lot text,
+  created_at timestamptz not null default now()
+);
+-- Paiements aux sous-traitants : dépenses rattachées à un contrat.
+alter table expenses add column if not exists subcontract_id uuid references subcontracts(id) on delete set null;
+create index if not exists idx_subcontracts_project on subcontracts(project_id);
+create index if not exists idx_expenses_subcontract on expenses(subcontract_id);
+
 -- ---------- Documents (fichiers + liens Google) ----------
 create table if not exists documents (
   id uuid primary key default gen_random_uuid(),
@@ -117,7 +134,7 @@ create trigger trg_projects_touch before update on projects
 do $$
 declare t text;
 begin
-  foreach t in array array['projects','quote_lots','payment_steps','expenses','documents','settings'] loop
+  foreach t in array array['projects','quote_lots','payment_steps','expenses','subcontracts','documents','settings'] loop
     execute format('alter table %I enable row level security', t);
     execute format('drop policy if exists owner_all on %I', t);
     execute format('create policy owner_all on %I for all using (user_id = auth.uid()) with check (user_id = auth.uid())', t);
@@ -126,13 +143,13 @@ end $$;
 
 -- ---------- Accès API (au cas où l'accès automatique n'est pas activé) ----------
 grant usage on schema public to authenticated;
-grant select, insert, update, delete on projects, quote_lots, payment_steps, expenses, documents, settings to authenticated;
+grant select, insert, update, delete on projects, quote_lots, payment_steps, expenses, subcontracts, documents, settings to authenticated;
 
 -- ---------- Temps réel ----------
 do $$
 declare t text;
 begin
-  foreach t in array array['projects','quote_lots','payment_steps','expenses','documents'] loop
+  foreach t in array array['projects','quote_lots','payment_steps','expenses','subcontracts','documents'] loop
     begin
       execute format('alter publication supabase_realtime add table %I', t);
     exception when duplicate_object then null;

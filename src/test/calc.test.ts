@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { projectFinance, portfolio, marginAlert, stepAmount, upcomingCollections } from '../lib/calc'
+import { projectFinance, portfolio, marginAlert, stepAmount, subcontractStatus, upcomingCollections } from '../lib/calc'
 import { googleEmbed } from '../lib/google'
 import { fromMode, toMode } from '../lib/amount'
 import type { Expense, PaymentStep, Project } from '../lib/types'
@@ -106,6 +106,29 @@ describe('saisie en %, HT ou TTC', () => {
     expect(toMode(6388, 'ttc', 10, 31940)).toBe(7026.8)
     expect(toMode(6388, 'ht', 10, 0)).toBe(6388)
     expect(toMode(6388, 'pct', 10, 0)).toBe(0)
+  })
+})
+
+describe('sous-traitance', () => {
+  const sc = (id: string, ht: number) => ({ id, project_id: 'p1', name: id, description: null, amount_ht: ht, vat_rate: 0, lot: null })
+  const pay = (sid: string | null, ht: number): Expense => ({ ...exp('sous_traitance', ht), vat_rate: 0, subcontract_id: sid })
+  const contracts = [sc('elec', 12000), sc('plomb', 8000)]
+  const ex = [pay('elec', 3600), pay('elec', 2400), pay('plomb', 9000), pay(null, 500), exp('fournitures', 1000)]
+  it('calcule payé et reste à payer par sous-traitant', () => {
+    const s = subcontractStatus(contracts[0], ex)
+    expect([s.paidHT, s.restHT, s.paidPct]).toEqual([6000, 6000, 50])
+    expect(subcontractStatus(contracts[1], ex).restHT).toBe(-1000)
+  })
+  it('compte le budget engagé dans la marge (ou le payé s’il dépasse)', () => {
+    const f = projectFinance(p, [], ex, '2026-12-07', contracts)
+    expect(f.subcontractHT).toBe(12000 + 9000 + 500)
+    expect(f.subcontractPaidHT).toBe(15500)
+    expect(f.subcontractRestHT).toBe(6000)
+    expect(f.materialsHT).toBe(1000)
+    expect(f.costHT).toBe(22500)
+  })
+  it('reste compatible sans contrats', () => {
+    expect(projectFinance(p, [], ex, '2026-12-07').subcontractHT).toBe(15500)
   })
 })
 

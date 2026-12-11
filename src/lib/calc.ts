@@ -1,4 +1,4 @@
-import type { Expense, PaymentStep, Project } from './types'
+import type { Expense, PaymentStep, Project, Subcontract } from './types'
 import { ACTIVE_STATUSES } from './types'
 
 export const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
@@ -18,6 +18,18 @@ export const stepReceived = (project: Project, step: PaymentStep) =>
 export const isStepLate = (step: PaymentStep, today: string) =>
   step.status !== 'encaissee' && !!step.due_date && step.due_date < today
 
+export interface SubcontractStatus { budgetHT: number; budgetTTC: number; paidHT: number; paidTTC: number; restHT: number; restTTC: number; paidPct: number; payments: Expense[] }
+
+/** Budget, payé et reste à payer d’un sous-traitant (HT et TTC). */
+export function subcontractStatus(sc: Subcontract, expenses: Expense[]): SubcontractStatus {
+  const payments = expenses.filter((e) => e.subcontract_id === sc.id).sort((a, b) => a.date.localeCompare(b.date) || (a.created_at ?? '').localeCompare(b.created_at ?? ''))
+  const budgetHT = Number(sc.amount_ht) || 0
+  const budgetTTC = ttc(budgetHT, Number(sc.vat_rate) || 0)
+  const paidHT = round2(payments.reduce((s, e) => s + Number(e.amount_ht), 0))
+  const paidTTC = round2(payments.reduce((s, e) => s + ttc(Number(e.amount_ht), Number(e.vat_rate)), 0))
+  return { budgetHT, budgetTTC, paidHT, paidTTC, restHT: round2(budgetHT - paidHT), restTTC: round2(budgetTTC - paidTTC), paidPct: budgetHT > 0 ? (paidHT / budgetHT) * 100 : 0, payments }
+}
+
 export interface Finance {
   /** Devis initial + travaux supplémentaires. */
   billedHT: number
@@ -26,7 +38,12 @@ export interface Finance {
   extrasHT: number
   extrasTTC: number
   materialsHT: number
+  /** Sous-traitance engagée : budgets des contrats (ou payé s’il dépasse) + paiements non rattachés. */
   subcontractHT: number
+  subcontractPaidHT: number
+  /** Reste à payer aux sous-traitants (contrats). */
+  subcontractRestHT: number
+  subcontractRestTTC: number
   costHT: number
   marginHT: number
   marginPct: number
@@ -40,18 +57,23 @@ export interface Finance {
   receivedPct: number
 }
 
-export function projectFinance(project: Project, steps: PaymentStep[], expenses: Expense[], today: string): Finance {
+export function projectFinance(project: Project, steps: PaymentStep[], expenses: Expense[], today: string, subcontracts: Subcontract[] = []): Finance {
   const ps = steps.filter((s) => s.project_id === project.id)
   const ex = expenses.filter((e) => e.project_id === project.id)
+  const scs = subcontracts.filter((c) => c.project_id === project.id)
+  const scIds = new Set(scs.map((c) => c.id))
+  const st = scs.map((c) => subcontractStatus(c, ex))
+  const unlinkedST = ex.filter((e) => e.category === 'sous_traitance' && !(e.subcontract_id && scIds.has(e.subcontract_id))).reduce((s, e) => s + Number(e.amount_ht), 0)
   const quoteHT = Number(project.amount_ht) || 0
   const ts = ps.filter(isTS)
   const extrasHT = round2(ts.reduce((s, st) => s + (Number(st.amount_ht) || 0), 0))
   const extrasTTC = round2(ts.reduce((s, st) => s + stepAmount(project, st), 0))
   const billedHT = round2(quoteHT + extrasHT)
   const billedTTC = round2(ttc(quoteHT, Number(project.vat_rate) || 0) + extrasTTC)
-  const materialsHT = round2(ex.filter((e) => e.category === 'fournitures').reduce((s, e) => s + Number(e.amount_ht), 0))
-  const subcontractHT = round2(ex.filter((e) => e.category === 'sous_traitance').reduce((s, e) => s + Number(e.amount_ht), 0))
-  const costHT = round2(materialsHT + subcontractHT)
+  const subcontractPaidHT = round2(ex.filter((e) => e.category === 'sous_traitance' || (e.subcontract_id && scIds.has(e.subcontract_id))).reduce((s, e) => s + Number(e.amount_ht), 0))
+  const subcontractHT = round2(unlinkedST + st.reduce((s, x) => s + Math.max(x.budgetHT, x.paidHT), 0))
+  const materialsOnly = round2(ex.filter((e) => e.category === 'fournitures' && !(e.subcontract_id && scIds.has(e.subcontract_id))).reduce((s, e) => s + Number(e.amount_ht), 0))
+  const costHT = round2(materialsOnly + subcontractHT)
   const marginHT = round2(billedHT - costHT)
   const receivedTTC = round2(ps.reduce((s, st) => s + stepReceived(project, st), 0))
   const lateSteps = ps.filter((s) => isStepLate(s, today))
@@ -61,8 +83,11 @@ export function projectFinance(project: Project, steps: PaymentStep[], expenses:
     quoteHT,
     extrasHT,
     extrasTTC,
-    materialsHT,
+    materialsHT: materialsOnly,
     subcontractHT,
+    subcontractPaidHT,
+    subcontractRestHT: round2(st.reduce((s, x) => s + Math.max(0, x.restHT), 0)),
+    subcontractRestTTC: round2(st.reduce((s, x) => s + Math.max(0, x.restTTC), 0)),
     costHT,
     marginHT,
     marginPct: billedHT > 0 ? (marginHT / billedHT) * 100 : 0,
@@ -79,9 +104,9 @@ export function projectFinance(project: Project, steps: PaymentStep[], expenses:
 
 export interface PortfolioTotals extends Finance { count: number }
 
-export function portfolio(projects: Project[], steps: PaymentStep[], expenses: Expense[], today: string): PortfolioTotals {
+export function portfolio(projects: Project[], steps: PaymentStep[], expenses: Expense[], today: string, subcontracts: Subcontract[] = []): PortfolioTotals {
   const active = projects.filter((p) => ACTIVE_STATUSES.includes(p.status))
-  const fs = active.map((p) => projectFinance(p, steps, expenses, today))
+  const fs = active.map((p) => projectFinance(p, steps, expenses, today, subcontracts))
   const sum = (k: keyof Finance) => round2(fs.reduce((s, f) => s + (f[k] as number), 0))
   const billedHT = sum('billedHT')
   const costHT = sum('costHT')
@@ -97,6 +122,9 @@ export function portfolio(projects: Project[], steps: PaymentStep[], expenses: E
     extrasTTC: sum('extrasTTC'),
     materialsHT: sum('materialsHT'),
     subcontractHT: sum('subcontractHT'),
+    subcontractPaidHT: sum('subcontractPaidHT'),
+    subcontractRestHT: sum('subcontractRestHT'),
+    subcontractRestTTC: sum('subcontractRestTTC'),
     costHT,
     marginHT,
     marginPct: billedHT > 0 ? (marginHT / billedHT) * 100 : 0,

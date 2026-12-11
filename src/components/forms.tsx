@@ -3,7 +3,7 @@ import { Camera, Link2, Paperclip, Upload } from 'lucide-react'
 import { useData } from '../data/DataContext'
 import { backend } from '../data/backend'
 import { compressImage } from '../lib/files'
-import { round2, stepAmount, ttc } from '../lib/calc'
+import { round2, stepAmount, subcontractStatus, ttc } from '../lib/calc'
 import { AmountInput, useAmountMode } from './AmountInput'
 import { money2, pct, todayIso, uid } from '../lib/format'
 import { googleEmbed } from '../lib/google'
@@ -38,17 +38,28 @@ function Segmented<T extends string>({ value, onChange, options }: { value: T; o
 }
 
 // ------------------------------------------------------------ Dépense
-export function ExpenseForm({ projectId, expense, onDone, pickProject }: { projectId?: string; expense?: Expense; onDone: () => void; pickProject?: boolean }) {
+export function ExpenseForm({ projectId, expense, onDone, pickProject, subcontractId }: { projectId?: string; expense?: Expense; onDone: () => void; pickProject?: boolean; subcontractId?: string }) {
   const { db, insert, update, toast } = useData()
-  const [pid, setPid] = useState(expense?.project_id ?? projectId ?? '')
-  const [category, setCategory] = useState<ExpenseCategory>(expense?.category ?? 'fournitures')
-  const [supplier, setSupplier] = useState(expense?.supplier ?? '')
+  const preset = db.subcontracts.find((c) => c.id === (expense?.subcontract_id ?? subcontractId))
+  const [pid, setPid] = useState(expense?.project_id ?? preset?.project_id ?? projectId ?? '')
+  const [category, setCategory] = useState<ExpenseCategory>(expense?.category ?? (preset ? 'sous_traitance' : 'fournitures'))
+  const [scId, setScId] = useState(preset?.id ?? '')
+  const [supplier, setSupplier] = useState(expense?.supplier ?? preset?.name ?? '')
   const [description, setDescription] = useState(expense?.description ?? '')
   const [date, setDate] = useState(expense?.date ?? todayIso())
   const [mode, setMode] = useState<'ht' | 'ttc'>('ht')
   const [amount, setAmount] = useState<number | ''>(expense ? Number(expense.amount_ht) : '')
-  const [vat, setVat] = useState(expense ? Number(expense.vat_rate) : 20)
-  const [lot, setLot] = useState(expense?.lot ?? '')
+  const [vat, setVat] = useState(expense ? Number(expense.vat_rate) : preset ? Number(preset.vat_rate) : 20)
+  const [lot, setLot] = useState(expense?.lot ?? preset?.lot ?? '')
+  const contracts = db.subcontracts.filter((c) => c.project_id === pid)
+  const contract = category === 'sous_traitance' ? contracts.find((c) => c.id === scId) : undefined
+  // Reste à payer avant ce paiement (sans compter sa valeur actuelle en cas de modification).
+  const before = contract && subcontractStatus(contract, db.expenses.filter((e) => e.id !== expense?.id))
+  function pickContract(id: string) {
+    setScId(id)
+    const c = contracts.find((x) => x.id === id)
+    if (c) { setSupplier(c.name); setVat(Number(c.vat_rate)); setLot(c.lot ?? '') }
+  }
   const [paid, setPaid] = useState(expense?.paid ?? true)
   const [file, setFile] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)
@@ -70,7 +81,10 @@ export function ExpenseForm({ projectId, expense, onDone, pickProject }: { proje
         receipt_path = await backend.uploadFile(pid, blob, name)
         if (expense?.receipt_path) backend.removeFile(expense.receipt_path).catch(() => {})
       }
-      const row = { project_id: pid, category, supplier: supplier || null, description: description || null, date, amount_ht: ht, vat_rate: vat, lot: lot || null, paid, receipt_path }
+      const link = contract?.id ?? null
+      const row = { project_id: pid, category, supplier: supplier || null, description: description || null, date, amount_ht: ht, vat_rate: vat, lot: lot || null, paid, receipt_path,
+        // La colonne n’est envoyée que si elle sert (compatibilité avant migration).
+        ...(link || expense?.subcontract_id ? { subcontract_id: link } : {}) }
       if (expense) await update('expenses', expense.id, row)
       else await insert('expenses', { id: uid(), ...row })
       toast(expense ? 'Dépense modifiée' : 'Dépense ajoutée')
@@ -80,8 +94,16 @@ export function ExpenseForm({ projectId, expense, onDone, pickProject }: { proje
 
   return (
     <form onSubmit={submit} className="space-y-4">
-      {pickProject && <ProjectPicker value={pid} onChange={(v) => { setPid(v); setLot('') }} />}
+      {pickProject && <ProjectPicker value={pid} onChange={(v) => { setPid(v); setLot(''); setScId('') }} />}
       <Segmented value={category} onChange={setCategory} options={EXPENSE_CATEGORIES.map((c) => ({ id: c.id, label: c.id === 'fournitures' ? 'Fournitures' : 'Sous-traitance' }))} />
+      {category === 'sous_traitance' && contracts.length > 0 && (
+        <Field label="Contrat de sous-traitance" hint={before ? `Budget ${money2(before.budgetHT)} HT · déjà payé ${money2(before.paidHT)} HT · reste ${money2(before.restHT)} HT (${money2(before.restTTC)} TTC)` : 'Rattachez le paiement à un sous-traitant pour suivre son reste à payer.'}>
+          <Select value={scId} onChange={(e) => pickContract(e.target.value)}>
+            <option value="">— Paiement non rattaché</option>
+            {contracts.map((c) => <option key={c.id} value={c.id}>{c.name} — budget {money2(Number(c.amount_ht))} HT</option>)}
+          </Select>
+        </Field>
+      )}
       <div className="grid grid-cols-2 gap-3">
         <Field label={category === 'sous_traitance' ? 'Sous-traitant' : 'Fournisseur'}>
           <Input list="suppliers" value={supplier} onChange={(e) => setSupplier(e.target.value)} placeholder={category === 'sous_traitance' ? 'Ex. Élec Pro' : 'Ex. Point P'} />
@@ -89,9 +111,9 @@ export function ExpenseForm({ projectId, expense, onDone, pickProject }: { proje
         </Field>
         <Field label="Date"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></Field>
       </div>
-      <Field label="Description"><Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Ex. Placo BA13 hydrofuge ×20" /></Field>
+      <Field label={contract ? 'Étape' : 'Description'}><Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder={contract ? 'Ex. Acompte 30 %, Situation n°2, Solde' : 'Ex. Placo BA13 hydrofuge ×20'} /></Field>
       <div className="grid grid-cols-[1fr_auto] gap-3 items-end">
-        <Field label={`Montant ${mode.toUpperCase()}`} hint={amount !== '' ? `HT ${money2(ht)} · TTC ${money2(ttc(ht, vat))}` : undefined}>
+        <Field label={`Montant ${mode.toUpperCase()}`} hint={amount !== '' ? `HT ${money2(ht)} · TTC ${money2(ttc(ht, vat))}${before ? ` · reste ensuite ${money2(round2(before.restHT - ht))} HT` : ''}` : undefined}>
           <MoneyInput value={amount} onChange={setAmount} placeholder="0,00" required autoFocus={!pickProject} />
         </Field>
         <div className="pb-[22px] w-32"><Segmented value={mode} onChange={setMode} options={[{ id: 'ht', label: 'HT' }, { id: 'ttc', label: 'TTC' }]} /></div>

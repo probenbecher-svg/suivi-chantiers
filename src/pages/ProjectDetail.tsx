@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, CalendarClock, Camera, FilePlus2, FileUp, FolderOpen, LayoutGrid, Pencil, Plus, Receipt, Trash2, Wallet } from 'lucide-react'
+import { ArrowLeft, CalendarClock, Camera, HardHat, FilePlus2, FileUp, FolderOpen, LayoutGrid, Pencil, Plus, Receipt, Trash2, Wallet } from 'lucide-react'
 import { useData } from '../data/DataContext'
 import { backend } from '../data/backend'
-import { isStepLate, isTS, marginAlert, projectFinance, round2, stepAmount, ttc } from '../lib/calc'
+import { isStepLate, isTS, marginAlert, projectFinance, round2, stepAmount, subcontractStatus, ttc } from '../lib/calc'
 import { dateFr, money, money2, pct, todayIso, uid } from '../lib/format'
 import { realignSteps, scheduleDates } from '../lib/schedule'
-import type { DocumentItem, Expense, PaymentStep, Project, ProjectStatus } from '../lib/types'
+import type { DocumentItem, Expense, PaymentStep, Project, ProjectStatus, Subcontract } from '../lib/types'
 import { DOC_CATEGORIES, EXPENSE_CATEGORIES, STATUSES, VAT_RATES } from '../lib/types'
 import { DocumentForm, ExpenseForm, ProjectFields, StepPaidForm, type ProjectDraft } from '../components/forms'
 import DocViewer from '../components/DocViewer'
@@ -105,12 +105,15 @@ function Synthese({ project, editRequest = 0, onShowDocs }: { project: Project; 
   const projectSteps = db.payment_steps.filter((s) => s.project_id === project.id)
   const datesChanged = draft.start_date !== project.start_date || draft.end_date !== project.end_date
   const moves = datesChanged ? realignSteps(projectSteps, draft.start_date, draft.end_date) : []
-  const f = projectFinance(project, db.payment_steps, db.expenses, todayIso())
+  const f = projectFinance(project, db.payment_steps, db.expenses, todayIso(), db.subcontracts)
   const threshold = db.settings.margin_threshold
   const lots = db.quote_lots.filter((l) => l.project_id === project.id).sort((a, b) => a.position - b.position)
   const exps = db.expenses.filter((e) => e.project_id === project.id)
-  const spentByLot = (name: string) => round2(exps.filter((e) => e.lot === name).reduce((s, e) => s + Number(e.amount_ht), 0))
-  const unassigned = round2(exps.filter((e) => !e.lot).reduce((s, e) => s + Number(e.amount_ht), 0))
+  // Engagé par lot : dépenses saisies + reste à payer des contrats de sous-traitance du lot.
+  const scRest = (lot: string | null) => db.subcontracts.filter((c) => c.project_id === project.id && (c.lot ?? null) === lot)
+    .reduce((s, c) => s + Math.max(0, subcontractStatus(c, exps).restHT), 0)
+  const spentByLot = (name: string) => round2(exps.filter((e) => e.lot === name).reduce((s, e) => s + Number(e.amount_ht), 0) + scRest(name))
+  const unassigned = round2(exps.filter((e) => !e.lot).reduce((s, e) => s + Number(e.amount_ht), 0) + scRest(null))
   const low = marginAlert(f, threshold)
 
   async function del() {
@@ -154,10 +157,10 @@ function Synthese({ project, editRequest = 0, onShowDocs }: { project: Project; 
 
       {lots.length > 0 && (
         <>
-          <SectionTitle>Budget par lot (devis vs dépensé)</SectionTitle>
+          <SectionTitle>Budget par lot (devis vs engagé)</SectionTitle>
           <Card className="overflow-hidden">
             <table className="w-full text-sm tabular">
-              <thead className="text-xs text-muted bg-panel"><tr><th className="text-left font-medium px-4 py-2">Lot</th><th className="text-right font-medium px-2 py-2">Devis HT</th><th className="text-right font-medium px-4 py-2">Dépensé HT</th></tr></thead>
+              <thead className="text-xs text-muted bg-panel"><tr><th className="text-left font-medium px-4 py-2">Lot</th><th className="text-right font-medium px-2 py-2">Devis HT</th><th className="text-right font-medium px-4 py-2">Engagé HT</th></tr></thead>
               <tbody className="divide-y divide-line">
                 {lots.map((l) => {
                   const spent = spentByLot(l.name)
@@ -172,7 +175,7 @@ function Synthese({ project, editRequest = 0, onShowDocs }: { project: Project; 
                 {unassigned > 0 && <tr><td className="px-4 py-2.5 text-muted">Non affecté à un lot</td><td /><td className="px-4 py-2.5 text-right">{money(unassigned)}</td></tr>}
               </tbody>
             </table>
-            <p className="text-xs text-muted px-4 py-2 border-t border-line">En rouge : lot dont les dépenses dépassent {100 - threshold} % du montant devisé (marge du lot sous {threshold} %).</p>
+            <p className="text-xs text-muted px-4 py-2 border-t border-line">En rouge : lot dont les dépenses et contrats de sous-traitance dépassent {100 - threshold} % du montant devisé (marge du lot sous {threshold} %).</p>
           </Card>
         </>
       )}
@@ -227,7 +230,7 @@ function Encaissements({ project }: { project: Project }) {
   const all = db.payment_steps.filter((s) => s.project_id === project.id).sort((a, b) => a.position - b.position)
   const steps = all.filter((s) => !isTS(s))
   const extras = all.filter(isTS).sort((a, b) => (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999') || a.position - b.position)
-  const f = projectFinance(project, db.payment_steps, db.expenses, today)
+  const f = projectFinance(project, db.payment_steps, db.expenses, today, db.subcontracts)
   const moves = realignSteps(steps, project.start_date, project.end_date)
 
   async function applyDefault() {
@@ -430,19 +433,42 @@ function Depenses({ project }: { project: Project }) {
   const [editing, setEditing] = useState<Expense | null>(null)
   const [viewing, setViewing] = useState<Expense | null>(null)
   const [cat, setCat] = useState<'all' | Expense['category']>('all')
+  const [scEdit, setScEdit] = useState<Subcontract | 'new' | null>(null)
+  const [payFor, setPayFor] = useState<string | null>(null)
+  const contracts = db.subcontracts.filter((c) => c.project_id === project.id).sort((a, b) => (a.created_at ?? '').localeCompare(b.created_at ?? ''))
+  const scName = (id: string | null | undefined) => contracts.find((c) => c.id === id)?.name
   const all = db.expenses.filter((e) => e.project_id === project.id).sort((a, b) => b.date.localeCompare(a.date))
   const list = all.filter((e) => cat === 'all' || e.category === cat)
-  const f = projectFinance(project, db.payment_steps, db.expenses, todayIso())
+  const f = projectFinance(project, db.payment_steps, db.expenses, todayIso(), db.subcontracts)
   const unpaid = round2(all.filter((e) => !e.paid).reduce((s, e) => s + ttc(Number(e.amount_ht), Number(e.vat_rate)), 0))
 
   return (
     <div>
       <div className="grid grid-cols-3 gap-3">
         <Kpi label="Fournitures HT" value={money(f.materialsHT)} />
-        <Kpi label="Sous-traitance HT" value={money(f.subcontractHT)} />
+        <Kpi label="Sous-traitance HT" value={money(f.subcontractHT)} sub={contracts.length ? `Engagé · reste ${money(f.subcontractRestHT)}` : undefined} />
         <Kpi label="Total HT" value={money(f.costHT)} sub={unpaid ? `${money(unpaid)} TTC à régler` : undefined} />
       </div>
-      <div className="flex items-center justify-between mt-6 mb-3 gap-2">
+
+      <SectionTitle action={<Button size="sm" variant="secondary" onClick={() => setScEdit('new')}><Plus size={16} /> Sous-traitant</Button>}>Sous-traitance</SectionTitle>
+      {contracts.length === 0 ? (
+        <Card><Empty icon={<HardHat size={22} />} title="Aucun contrat de sous-traitance" text="Saisissez le budget de chaque sous-traitant, puis ses paiements au fil du chantier : le reste à payer se met à jour à chaque étape."
+          action={<Button onClick={() => setScEdit('new')}><Plus size={16} /> Ajouter un sous-traitant</Button>} /></Card>
+      ) : (
+        <div className="space-y-3">
+          <SubcontractTotals contracts={contracts} expenses={db.expenses} />
+          {contracts.map((c) => <SubcontractCard key={c.id} contract={c} expenses={db.expenses} onEdit={() => setScEdit(c)} onPay={() => setPayFor(c.id)} onEditPayment={setEditing} onViewReceipt={setViewing} />)}
+        </div>
+      )}
+      <Sheet open={!!scEdit} onClose={() => setScEdit(null)} title={scEdit === 'new' ? 'Nouveau sous-traitant' : 'Sous-traitant'}>
+        {scEdit && <SubcontractForm key={scEdit === 'new' ? 'new' : scEdit.id} project={project} contract={scEdit === 'new' ? null : scEdit} onDone={() => setScEdit(null)} />}
+      </Sheet>
+      <Sheet open={!!payFor} onClose={() => setPayFor(null)} title={`Paiement · ${scName(payFor) ?? ''}`}>
+        {payFor && <ExpenseForm projectId={project.id} subcontractId={payFor} onDone={() => setPayFor(null)} />}
+      </Sheet>
+
+      <SectionTitle>Toutes les dépenses</SectionTitle>
+      <div className="flex items-center justify-between mb-3 gap-2">
         <div className="flex gap-1.5 overflow-x-auto">
           {[{ id: 'all', label: 'Tout' }, ...EXPENSE_CATEGORIES].map((c) => (
             <button key={c.id} onClick={() => setCat(c.id as typeof cat)} className={cx('h-8 px-3 rounded-full text-sm whitespace-nowrap border', cat === c.id ? 'bg-ink text-white border-ink' : 'bg-white border-line')}>{c.label}</button>
@@ -462,6 +488,7 @@ function Depenses({ project }: { project: Project }) {
                 <div className="text-xs text-muted truncate">{[dateFr(e.date), e.description, e.lot].filter(Boolean).join(' · ')}</div>
                 <div className="flex gap-1.5 mt-1">
                   <span className="text-[11px] rounded-full border border-line px-2 py-px">{e.category === 'sous_traitance' ? 'Sous-traitance' : 'Fournitures'}</span>
+                  {scName(e.subcontract_id) && <span className="text-[11px] rounded-full bg-soft px-2 py-px">Paiement contrat</span>}
                   {!e.paid && <span className="text-[11px] rounded-full bg-amber-50 text-warn px-2 py-px">À régler</span>}
                 </div>
               </div>
@@ -481,6 +508,138 @@ function Depenses({ project }: { project: Project }) {
       <Sheet open={!!editing} onClose={() => setEditing(null)} title="Modifier la dépense">{editing && <ExpenseForm expense={editing} onDone={() => setEditing(null)} />}</Sheet>
       <DocViewer doc={viewing && receiptDoc(viewing)} onClose={() => setViewing(null)} />
     </div>
+  )
+}
+
+// ============================================================ Sous-traitance
+function SubcontractTotals({ contracts, expenses }: { contracts: Subcontract[]; expenses: Expense[] }) {
+  const st = contracts.map((c) => subcontractStatus(c, expenses))
+  const sum = (k: 'budgetHT' | 'budgetTTC' | 'paidHT' | 'paidTTC') => round2(st.reduce((s, x) => s + x[k], 0))
+  const restHT = round2(st.reduce((s, x) => s + Math.max(0, x.restHT), 0))
+  const restTTC = round2(st.reduce((s, x) => s + Math.max(0, x.restTTC), 0))
+  const budget = sum('budgetHT')
+  return (
+    <Card className="p-4">
+      <div className="grid grid-cols-3 gap-3 text-sm">
+        <div><div className="text-xs text-muted">Budget total</div><div className="font-semibold tabular text-[17px]">{money(budget)}</div><div className="text-[11px] text-muted tabular">{money(sum('budgetTTC'))} TTC</div></div>
+        <div><div className="text-xs text-muted">Payé</div><div className="font-semibold tabular text-[17px] text-ok">{money(sum('paidHT'))}</div><div className="text-[11px] text-muted tabular">{money(sum('paidTTC'))} TTC</div></div>
+        <div><div className="text-xs text-muted">Reste à payer</div><div className="font-semibold tabular text-[17px]">{money(restHT)}</div><div className="text-[11px] text-muted tabular">{money(restTTC)} TTC</div></div>
+      </div>
+      <Progress value={budget ? (sum('paidHT') / budget) * 100 : 0} tone="ok" className="mt-3" />
+      <div className="text-[11px] text-muted mt-1">Montants HT · {pct(budget ? (sum('paidHT') / budget) * 100 : 0, 0)} payé</div>
+    </Card>
+  )
+}
+
+function SubcontractCard({ contract: c, expenses, onEdit, onPay, onEditPayment, onViewReceipt }: {
+  contract: Subcontract; expenses: Expense[]; onEdit: () => void; onPay: () => void; onEditPayment: (e: Expense) => void; onViewReceipt: (e: Expense) => void
+}) {
+  const s = subcontractStatus(c, expenses)
+  const over = s.restHT < 0
+  let cumul = 0
+  return (
+    <Card className="overflow-hidden">
+      <div className="p-4">
+        <div className="flex items-start justify-between gap-3">
+          <button onClick={onEdit} className="min-w-0 text-left">
+            <div className="font-semibold truncate">{c.name}</div>
+            <div className="text-xs text-muted truncate">{[c.description, c.lot].filter(Boolean).join(' · ') || 'Sous-traitance'}</div>
+          </button>
+          <div className="text-right shrink-0">
+            <div className="text-xs text-muted">Reste à payer</div>
+            <div className={cx('font-semibold tabular text-[17px]', over ? 'text-bad' : s.restHT === 0 ? 'text-ok' : '')}>{over ? `Dépassé de ${money2(-s.restHT)}` : money2(s.restHT)}</div>
+            <div className="text-[11px] text-muted tabular">{money2(s.restTTC)} TTC</div>
+          </div>
+        </div>
+        <Progress value={Math.min(100, s.paidPct)} tone={over ? 'bad' : 'ok'} className="mt-3" />
+        <div className="flex justify-between text-xs text-muted mt-1 tabular">
+          <span>Payé {money2(s.paidHT)} HT · {pct(s.paidPct, 0)}</span>
+          <span>Budget {money2(s.budgetHT)} HT{Number(c.vat_rate) === 0 ? ' · autoliquidation' : ''}</span>
+        </div>
+      </div>
+      {s.payments.length > 0 && (
+        <div className="border-t border-line divide-y divide-line bg-panel/50">
+          {s.payments.map((e) => {
+            cumul = round2(cumul + Number(e.amount_ht))
+            return (
+              <div key={e.id} className="px-4 py-2.5 flex items-center gap-3 text-sm">
+                <button onClick={() => e.receipt_path && onViewReceipt(e)} className={cx('w-8 h-8 rounded-lg grid place-items-center shrink-0', e.receipt_path ? 'bg-ink text-white' : 'bg-soft text-muted')} aria-label="Facture" title={e.receipt_path ? 'Voir la facture' : 'Pas de facture jointe'}><Receipt size={15} /></button>
+                <button onClick={() => onEditPayment(e)} className="min-w-0 flex-1 text-left">
+                  <div className="truncate">{e.description || 'Paiement'}</div>
+                  <div className="text-[11px] text-muted">{dateFr(e.date)}{!e.paid ? ' · à régler' : ''}</div>
+                </button>
+                <div className="text-right shrink-0 tabular">
+                  <div className="font-medium">{money2(Number(e.amount_ht))}</div>
+                  <div className="text-[11px] text-muted">reste {money2(round2(s.budgetHT - cumul))}</div>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
+      <div className="border-t border-line p-3 flex gap-2">
+        <Button size="sm" onClick={onPay}><Plus size={14} /> Paiement</Button>
+        <Button size="sm" variant="ghost" onClick={onEdit}><Pencil size={14} /> Modifier</Button>
+      </div>
+    </Card>
+  )
+}
+
+function SubcontractForm({ project, contract, onDone }: { project: Project; contract: Subcontract | null; onDone: () => void }) {
+  const { db, insert, update, remove, toast } = useData()
+  const [name, setName] = useState(contract?.name ?? '')
+  const [description, setDescription] = useState(contract?.description ?? '')
+  const [amount, setAmount] = useState<number | ''>(contract ? Number(contract.amount_ht) : '')
+  const [vat, setVat] = useState<number>(contract ? Number(contract.vat_rate) : 0)
+  const [lot, setLot] = useState(contract?.lot ?? '')
+  const [mode, setMode] = useAmountMode('subcontract', 'ht')
+  const lots = db.quote_lots.filter((l) => l.project_id === project.id).sort((a, b) => a.position - b.position)
+  const suppliers = useMemo(() => [...new Set([...db.subcontracts.map((c) => c.name), ...db.expenses.filter((e) => e.category === 'sous_traitance').map((e) => e.supplier)].filter(Boolean) as string[])].sort(), [db.subcontracts, db.expenses])
+  const paid = contract ? subcontractStatus(contract, db.expenses) : null
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault()
+    const row = { name: name.trim(), description: description.trim() || null, amount_ht: Number(amount) || 0, vat_rate: vat, lot: lot || null }
+    try {
+      if (contract) await update('subcontracts', contract.id, row)
+      else await insert('subcontracts', { id: uid(), project_id: project.id, ...row })
+      toast(contract ? 'Sous-traitant mis à jour' : 'Sous-traitant ajouté')
+      onDone()
+    } catch { /* */ }
+  }
+  async function del() {
+    if (!contract) return
+    const n = paid?.payments.length ?? 0
+    if (!confirm(`Supprimer le contrat « ${contract.name} » ?${n ? `\n\nSes ${n} paiement${n > 1 ? 's' : ''} rest${n > 1 ? 'ent' : 'e'} dans les dépenses (non rattaché${n > 1 ? 's' : ''}).` : ''}`)) return
+    await remove('subcontracts', contract.id)
+    toast('Contrat supprimé')
+    onDone()
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      <Field label="Sous-traitant">
+        <Input list="sc-names" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex. Élec Pro" required autoFocus={!contract} />
+        <datalist id="sc-names">{suppliers.map((x) => <option key={x} value={x} />)}</datalist>
+      </Field>
+      <Field label="Travaux confiés"><Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Ex. Électricité complète, tableau, VMC" /></Field>
+      <Field label="Budget du contrat">
+        <AmountInput mode={mode} onModeChange={setMode} withSwitch vat={vat} baseHT={Number(project.amount_ht) || 0} pctLabel="du devis"
+          ht={amount} onChange={(v) => setAmount(v ? round2(v.ht) : '')} required />
+      </Field>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="TVA"><Select value={vat} onChange={(e) => setVat(Number(e.target.value))}>{VAT_RATES.map((r) => <option key={r} value={r}>{r === 0 ? '0 % (autoliquidation)' : `${String(r).replace('.', ',')} %`}</option>)}</Select></Field>
+        <Field label="Lot du devis">
+          <Select value={lot} onChange={(e) => setLot(e.target.value)}>
+            <option value="">—</option>
+            {lots.map((l) => <option key={l.id} value={l.name}>{l.name}</option>)}
+          </Select>
+        </Field>
+      </div>
+      {paid && paid.payments.length > 0 && <p className="text-xs text-muted">Déjà payé : {money2(paid.paidHT)} HT en {paid.payments.length} paiement{paid.payments.length > 1 ? 's' : ''}.</p>}
+      <Button type="submit" className="w-full">{contract ? 'Enregistrer' : 'Ajouter le sous-traitant'}</Button>
+      {contract && <Button type="button" variant="danger" className="w-full" onClick={del}><Trash2 size={14} /> Supprimer le contrat</Button>}
+    </form>
   )
 }
 

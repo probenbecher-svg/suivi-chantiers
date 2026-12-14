@@ -35,7 +35,7 @@ export default function Projects() {
       <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-2 -mx-4 px-4 sm:mx-0 sm:px-0 mb-4">
         {([{ id: 'actifs', label: 'Actifs' }, { id: 'tous', label: 'Tous' }, ...STATUSES] as { id: Filter; label: string }[]).map((s) => (
           <button key={s.id} onClick={() => setFilter(s.id)}
-            className={cx('h-8 px-3 rounded-full text-sm whitespace-nowrap transition', filter === s.id ? 'bg-ink text-white' : 'bg-white shadow-card text-ink-2 hover:text-ink')}>
+            className={cx('h-8 px-3 rounded-full text-sm whitespace-nowrap transition', filter === s.id ? 'bg-ink text-accent' : 'bg-white shadow-card text-ink-2 hover:text-ink')}>
             {s.label} <span className="opacity-60">{count(s.id)}</span>
           </button>
         ))}

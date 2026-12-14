@@ -12,9 +12,9 @@ export function Button({ variant = 'primary', size = 'md', className, ...p }: Bt
     <button
       {...p}
       className={cx(
-        'inline-flex items-center justify-center gap-2 rounded-xl font-medium transition duration-150 active:scale-[.98] disabled:opacity-40 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/20',
+        'inline-flex items-center justify-center gap-2 rounded-xl font-medium transition duration-150 active:scale-[.98] disabled:opacity-40 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
         size === 'sm' ? 'h-9 px-3 text-sm' : 'h-11 px-4 text-[15px]',
-        variant === 'primary' && 'bg-ink text-white shadow-[0_1px_0_rgb(255_255_255/0.12)_inset,0_1px_2px_rgb(0_0_0/0.2)] hover:bg-ink-2',
+        variant === 'primary' && 'bg-accent text-ink font-semibold shadow-[0_1px_0_rgb(255_255_255/0.35)_inset,0_1px_2px_rgb(0_0_0/0.2)] hover:bg-accent-2 disabled:opacity-100 disabled:bg-line disabled:text-faint disabled:shadow-none',
         variant === 'secondary' && 'bg-white text-ink shadow-card hover:bg-panel',
         variant === 'ghost' && 'text-ink hover:bg-black/[.04]',
         variant === 'danger' && 'bg-white text-bad shadow-[0_0_0_1px_rgb(192_38_45/0.25)] hover:bg-red-50',
@@ -108,7 +108,7 @@ export function StepBadge({ status, late }: { status: StepStatus; late?: boolean
 /** Initiales d’un chantier ou d’un client, en pastille. */
 export function Monogram({ text, className }: { text: string; className?: string }) {
   const letters = text.replace(/^(M\.|Mme|Mr|SCI|SAS|SARL)\s+/i, '').split(/[\s\-–—/]+/).filter((w) => /^[A-Za-zÀ-ÿ0-9]/.test(w)).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('') || '·'
-  return <span className={cx('w-10 h-10 rounded-xl bg-gradient-to-br from-neutral-800 to-black text-white text-[13px] font-semibold tracking-wide grid place-items-center shrink-0', className)}>{letters}</span>
+  return <span className={cx('w-10 h-10 rounded-xl bg-gradient-to-br from-steel to-ink text-accent text-[13px] font-semibold tracking-wide grid place-items-center shrink-0', className)}>{letters}</span>
 }
 
 /** Sélecteur segmenté (onglets). */
@@ -117,7 +117,7 @@ export function Segmented<T extends string>({ value, onChange, options, classNam
     <div className={cx('inline-flex gap-1 p-1 rounded-xl bg-black/[.045] overflow-x-auto no-scrollbar', className)}>
       {options.map((o) => (
         <button key={o.id} type="button" onClick={() => onChange(o.id)}
-          className={cx('h-8 px-3 rounded-lg text-sm font-medium whitespace-nowrap transition', value === o.id ? 'bg-white text-ink shadow-card' : 'text-muted hover:text-ink')}>
+          className={cx('h-8 px-3 rounded-lg text-sm font-medium whitespace-nowrap transition', value === o.id ? 'bg-ink text-accent shadow-card' : 'text-muted hover:text-ink')}>
           {o.label}
         </button>
       ))}

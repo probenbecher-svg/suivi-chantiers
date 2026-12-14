@@ -99,7 +99,7 @@ export default function ImportQuotes() {
         onDrop={(e) => { e.preventDefault(); setDrag(false); addFiles(e.dataTransfer.files) }}
         className={cx('group w-full rounded-3xl border border-dashed p-8 sm:p-10 text-center transition bg-white',
           drag ? 'border-ink bg-panel scale-[1.01]' : 'border-black/15 hover:border-ink/50')}>
-        <span className="mx-auto w-14 h-14 rounded-2xl bg-ink text-white grid place-items-center shadow-[0_10px_24px_-10px_rgb(0_0_0/0.6)] group-hover:-translate-y-0.5 transition"><UploadCloud size={24} /></span>
+        <span className="mx-auto w-14 h-14 rounded-2xl bg-accent text-ink grid place-items-center shadow-[0_10px_24px_-10px_rgb(255_196_0/0.6)] group-hover:-translate-y-0.5 transition"><UploadCloud size={24} /></span>
         <div className="font-semibold mt-4 tracking-[-0.01em]">Déposez vos devis PDF ici</div>
         <div className="text-sm text-muted mt-1">ou cliquez pour les choisir · client, montants, TVA, lots, dates et signature sont lus automatiquement</div>
         <div className="mt-4 flex justify-center gap-2"><Pill dot={false}>Bobby</Pill><Pill dot={false}>Costructor</Pill></div>

@@ -32,7 +32,7 @@ export default function Login() {
   }
 
   return (
-    <div className="min-h-dvh grid place-items-center p-6 bg-white">
+    <div className="min-h-dvh grid place-items-center p-6 bg-soft">
       <form onSubmit={submit} className="w-full max-w-sm">
         <img src="/logo.png" alt="Strukktura" className="w-20 mx-auto" />
         <h1 className="text-center font-semibold tracking-[0.25em] mt-4">STRUKKTURA</h1>

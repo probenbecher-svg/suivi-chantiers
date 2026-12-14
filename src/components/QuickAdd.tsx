@@ -41,7 +41,7 @@ export default function QuickAdd({ open, onClose, defaultProjectId }: { open: bo
             </button>
           ))}
           <button onClick={() => { onClose(); nav('/import') }} className="col-span-2 text-left rounded-2xl bg-ink text-white p-4 flex items-center gap-3 active:scale-[.98] transition">
-            <span className="w-9 h-9 rounded-xl bg-white/10 grid place-items-center"><FileStack size={18} strokeWidth={1.8} /></span>
+            <span className="w-9 h-9 rounded-xl bg-accent text-ink grid place-items-center"><FileStack size={18} strokeWidth={1.8} /></span>
             <span><span className="block font-medium">Importer des devis</span><span className="block text-xs text-white/60">Bobby ou Costructor · nouveaux chantiers</span></span>
           </button>
         </div>

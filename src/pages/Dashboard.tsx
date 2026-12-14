@@ -57,7 +57,7 @@ export default function Dashboard() {
       <div className="grid lg:grid-cols-5 gap-3">
         {/* Carte principale : trésorerie à venir */}
         <div className="lg:col-span-3 rounded-2xl bg-ink text-white p-5 sm:p-6 relative overflow-hidden flex flex-col shadow-[0_24px_48px_-24px_rgb(0_0_0/0.6)]">
-          <div className="absolute -right-24 -top-24 w-72 h-72 rounded-full bg-white/[.06] blur-2xl" />
+          <div className="absolute -right-24 -top-24 w-72 h-72 rounded-full bg-steel/40 blur-3xl" />
           <div className="relative flex items-start justify-between gap-4">
             <div>
               <div className="text-[13px] text-white/60">Reste à encaisser TTC</div>
@@ -66,7 +66,7 @@ export default function Dashboard() {
             </div>
             {totals.lateTTC > 0 && <span className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-red-500/15 text-red-300 text-xs font-medium px-2.5 py-1"><AlertTriangle size={13} /> {money(totals.lateTTC)} en retard</span>}
           </div>
-          <div className="relative mt-5 h-1.5 rounded-full bg-white/10 overflow-hidden"><div className="h-full rounded-full bg-white" style={{ width: `${Math.min(100, totals.receivedPct)}%` }} /></div>
+          <div className="relative mt-5 h-1.5 rounded-full bg-white/10 overflow-hidden"><div className="h-full rounded-full bg-accent" style={{ width: `${Math.min(100, totals.receivedPct)}%` }} /></div>
           <CollectionsChart data={collections} />
         </div>
 
@@ -135,7 +135,7 @@ export default function Dashboard() {
           <Card className="divide-y divide-line overflow-hidden">
             {pipeline.map((p) => (
               <Link key={p.id} to={`/chantiers/${p.id}`} className="flex items-center gap-3 p-3.5 sm:px-4 hover:bg-panel transition">
-                <Monogram text={p.name} className="!w-8 !h-8 !rounded-lg !text-[11px] !from-neutral-200 !to-neutral-300 !text-ink" />
+                <Monogram text={p.name} className="!w-8 !h-8 !rounded-lg !text-[11px] !from-line !to-faint !text-ink" />
                 <div className="min-w-0 flex-1"><div className="text-sm font-medium truncate">{p.name}</div><div className="text-xs text-muted truncate">{p.status === 'prospect' ? 'Prospect' : 'Devis envoyé'} · {p.client_name || '—'}</div></div>
                 <div className="text-right tabular"><div className="text-sm font-medium">{money(finances.get(p.id)?.billedHT ?? p.amount_ht)} <span className="text-xs text-muted font-normal">HT</span></div><div className="text-[11px] text-muted">{money(finances.get(p.id)?.billedTTC ?? 0)} TTC</div></div>
               </Link>
@@ -171,7 +171,7 @@ function CollectionsChart({ data }: { data: ReturnType<typeof upcomingCollection
               </div>
             )}
             <div className={cx('w-full max-w-10 rounded-t transition-all duration-500',
-              b.late ? 'bg-red-400' : hover === i ? 'bg-white' : 'bg-white/70', b.amount === 0 && '!bg-white/10')}
+              b.late ? 'bg-red-400' : hover === i ? 'bg-accent' : 'bg-accent/75', b.amount === 0 && '!bg-white/10')}
               style={{ height: `${b.amount ? Math.max(4, (b.amount / max) * 100) : 3}%` }} />
           </div>
         ))}

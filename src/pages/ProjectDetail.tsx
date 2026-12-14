@@ -29,10 +29,10 @@ function TabBar({ value, onChange, docCount }: { value: Tab; onChange: (t: Tab) 
     <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-black/[.045] w-full sm:max-w-2xl" role="tablist">
       {TABS.map(({ id, label, short, icon: Icon }) => (
         <button key={id} type="button" role="tab" aria-selected={value === id} onClick={() => onChange(id)}
-          className={cx('relative min-w-0 flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 h-12 sm:h-9 px-1 rounded-lg font-medium transition', value === id ? 'bg-white text-ink shadow-card' : 'text-muted hover:text-ink')}>
+          className={cx('relative min-w-0 flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 h-12 sm:h-9 px-1 rounded-lg font-medium transition', value === id ? 'bg-ink text-accent shadow-card' : 'text-muted hover:text-ink')}>
           <Icon size={17} className="shrink-0" />
           <span className="text-[11px] sm:text-sm leading-none max-w-full truncate"><span className="sm:hidden">{short ?? label}</span><span className="hidden sm:inline">{label}</span></span>
-          {id === 'documents' && docCount > 0 && <span className="absolute top-1 right-1 sm:static min-w-4 h-4 px-1 rounded-full bg-ink text-white text-[10px] leading-4 tabular">{docCount}</span>}
+          {id === 'documents' && docCount > 0 && <span className="absolute top-1 right-1 sm:static min-w-4 h-4 px-1 rounded-full bg-accent text-ink font-semibold text-[10px] leading-4 tabular">{docCount}</span>}
         </button>
       ))}
     </div>
@@ -207,7 +207,7 @@ function Synthese({ project, editRequest = 0, onShowDocs }: { project: Project; 
           <input type="range" min={0} max={100} step={5} value={progress} onChange={(e) => setProgress(Number(e.target.value))} className="w-full accent-black" aria-label="Avancement" />
           <div className="grid grid-cols-5 gap-2">
             {[0, 25, 50, 75, 100].map((v) => (
-              <button type="button" key={v} onClick={() => setProgress(v)} className={cx('h-10 rounded-xl text-sm font-medium border tabular', progress === v ? 'bg-ink text-white border-ink' : 'bg-white border-line')}>{v} %</button>
+              <button type="button" key={v} onClick={() => setProgress(v)} className={cx('h-10 rounded-xl text-sm font-medium border tabular', progress === v ? 'bg-accent text-ink border-accent' : 'bg-white border-line')}>{v} %</button>
             ))}
           </div>
           <div className="flex items-center justify-center gap-3">
@@ -500,7 +500,7 @@ function Depenses({ project }: { project: Project }) {
       <div className="flex items-center justify-between mb-3 gap-2">
         <div className="flex gap-1.5 overflow-x-auto">
           {[{ id: 'all', label: 'Tout' }, ...EXPENSE_CATEGORIES].map((c) => (
-            <button key={c.id} onClick={() => setCat(c.id as typeof cat)} className={cx('h-8 px-3 rounded-full text-sm whitespace-nowrap border', cat === c.id ? 'bg-ink text-white border-ink' : 'bg-white border-line')}>{c.label}</button>
+            <button key={c.id} onClick={() => setCat(c.id as typeof cat)} className={cx('h-8 px-3 rounded-full text-sm whitespace-nowrap border', cat === c.id ? 'bg-ink text-accent border-ink' : 'bg-white border-line')}>{c.label}</button>
           ))}
         </div>
         <Button size="sm" onClick={() => setAdding(true)}><Plus size={16} /> Dépense</Button>

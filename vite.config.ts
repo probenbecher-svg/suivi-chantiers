@@ -9,14 +9,14 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.png', 'apple-touch-icon.png', 'logo.png'],
+      includeAssets: ['favicon.png', 'apple-touch-icon.png', 'logo.png', 'logo-yellow.png'],
       manifest: {
         name: 'Suivi de chantier — Strukktura',
         short_name: 'Suivi',
         description: 'Tableau de bord de suivi de chantiers : documents, encaissements, dépenses, rentabilité.',
         lang: 'fr',
-        theme_color: '#000000',
-        background_color: '#6a6c56',
+        theme_color: '#0d0f11',
+        background_color: '#0d0f11',
         display: 'standalone',
         start_url: '/',
         icons: [
